@@ -1,7 +1,7 @@
 # Headless MPOPIS replication demo (see Dockerfile header).
 # Runs the authors' own simulate_* example functions with the parameters from the repository wiki and
 # compares the summary lines with the paper (Fig. 2 MountainCar at 40 effective samples, Table II HalfCheetah-v4
-# at 250 effective samples). Prints one "[demo] RESULT: PASS|FAIL" line.
+# at 250 effective samples). Prints one "[demo] RESULT: PASS|FAIL" line and exits with status 1 on FAIL.
 using MPOPIS
 using Printf
 
@@ -71,3 +71,4 @@ for (name, ok) in checks
 end
 npass = count(last, checks)
 println("[demo] RESULT: ", npass == length(checks) ? "PASS" : "FAIL", " ($npass/$(length(checks)) checks)")
+exit(npass == length(checks) ? 0 : 1)

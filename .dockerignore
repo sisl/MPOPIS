@@ -1,0 +1,8 @@
+# Only the files copied by the Dockerfile are sent to the build
+*
+!Project.toml
+!LICENSE
+!README.md
+!src
+!docker
+**/.DS_Store
