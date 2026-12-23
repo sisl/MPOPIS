@@ -1,7 +1,8 @@
 # Headless MPOPIS replication demo (see Dockerfile header).
 # Runs the authors' own simulate_* example functions with the parameters from the repository wiki and
 # compares the summary lines with the paper (Fig. 2 MountainCar at 40 effective samples, Table II HalfCheetah-v4
-# at 250 effective samples). Prints one "[demo] RESULT: PASS|FAIL" line and exits with status 1 on FAIL.
+# at 250 effective samples). A car racing lap is also checked, but only for regressions.
+# Prints one "[demo] RESULT: PASS|FAIL" line and exits with status 1 on FAIL.
 using MPOPIS
 using Printf
 
@@ -9,6 +10,8 @@ envint(name, default) = parse(Int, get(ENV, name, string(default)))
 
 const SEED = envint("SEED", 1)
 const MC_TRIALS = envint("MC_TRIALS", 200)
+const RUN_CAR = get(ENV, "RUN_CAR", "1") == "1"
+const CAR_TRIALS = envint("CAR_TRIALS", 1)
 const HC_TRIALS = envint("HC_TRIALS", 5)  # paper: 10 (about 1 h per 5 trials of both policies on 3 CPUs)
 const HC_STEPS = envint("HC_STEPS", 250)
 const RUN_HC = get(ENV, "RUN_HC", "1") == "1"
@@ -22,13 +25,12 @@ function run_captured(tag, f, args...; kwargs...)
             f(args...; kwargs...)
         end
     end
-    txt = read(fname, String)
+    txt = replace(read(fname, String), r"\e\[\d*[A-Z]" => "")  # drop the progress bar's control codes
     print(txt)
     flush(stdout)
-    row(key) = parse.(Float64, strip.(split(match(Regex("Trials\\s+$key:(.*)"), txt)[1], ':')[1:2]))
-    ave = row("AVE")
-    sd = row("STD")
-    return (reward=ave[1], steps=ave[2], reward_std=sd[1], steps_std=sd[2])
+    row(key) = parse.(Float64, strip.(split(match(Regex("Trials\\s+$key:(.*)"), txt)[1], ':')))
+    ave, sd = row("AVE"), row("STD")
+    return (reward=ave[1], steps=ave[2], reward_std=sd[1], steps_std=sd[2], min=row("MIN"), max=row("MAX"))
 end
 
 ci95(sd, n) = 1.96 * sd / sqrt(n)
@@ -37,16 +39,44 @@ checks = Tuple{String,Bool}[]
 println("[demo] output directory: ", OUTDIR)
 
 # --- MountainCar (paper Fig. 2), 40 effective samples --------------------------------------------------------
-println("[demo] MountainCar: MPPI 40 samples vs MPOPI-CE 20 samples x 2 AIS iterations, $MC_TRIALS trials each")
-mc_common = (num_trials=MC_TRIALS, horizon=15, λ=0.1, α=1.0, U₀=[0.0], cov_mat=[1.5], seed=SEED)
-mc_mppi = run_captured("mc_mppi_40", simulate_mountaincar; policy_type=:mppi, num_samples=40, mc_common...)
-mc_ce = run_captured("mc_cemppi_20x2", simulate_mountaincar; policy_type=:cemppi, num_samples=20, ais_its=2,
-    ce_elite_threshold=0.8, ce_Σ_est=:mle, mc_common...)
-@printf("[demo] MountainCar mean steps: MPPI(40)=%.2f ± %.2f (paper Fig.2 ≈ 93.5), CE(20x2)=%.2f ± %.2f (paper ≈ 80.5)\n",
-    mc_mppi.steps, ci95(mc_mppi.steps_std, MC_TRIALS), mc_ce.steps, ci95(mc_ce.steps_std, MC_TRIALS))
-push!(checks, ("MC MPPI(40) mean steps in [88, 99]", 88 <= mc_mppi.steps <= 99))
-push!(checks, ("MC CE(20x2) mean steps <= 85", mc_ce.steps <= 85))
-push!(checks, ("MC CE(20x2) at least 5 steps fewer than MPPI(40)", mc_ce.steps <= mc_mppi.steps - 5))
+# Paper values are the data behind Fig. 2. With 200 trials the standard error is 1 to 2 steps, depending on the policy.
+const MC_TOL = 6
+const MC_PAPER = [
+    (:mppi, "MPPI", 93.34),
+    (:pmcmppi, "PMC", 104.00),
+    (:μaismppi, "μ-AIS", 88.88),
+    (:μΣaismppi, "μΣ-AIS", 89.95),
+    (:cemppi, "CE", 80.56),
+    (:cmamppi, "CMA", 84.15),
+]
+println("[demo] MountainCar: MPPI 40 samples, MPOPI variants 20 samples x 2 AIS iterations, $MC_TRIALS trials each")
+mc_steps = Dict{Symbol,Float64}()
+for (policy, name, paper) in MC_PAPER
+    res = run_captured("mc_$policy", simulate_mountaincar; policy_type=policy, num_trials=MC_TRIALS,
+        num_samples=(policy == :mppi ? 40 : 20), ais_its=2, horizon=15, λ=0.1, α=1.0, U₀=[0.0], cov_mat=[1.5],
+        λ_ais=0.1, ce_elite_threshold=0.8, ce_Σ_est=:mle, cma_σ=0.5, cma_elite_threshold=0.8, seed=SEED)
+    mc_steps[policy] = res.steps
+    @printf("[demo] MountainCar %s mean steps: %.2f ± %.2f (paper %.2f)\n",
+        name, res.steps, ci95(res.steps_std, MC_TRIALS), paper)
+    push!(checks, ("paper: MC $name mean steps within ±$MC_TOL of $paper", abs(res.steps - paper) <= MC_TOL))
+end
+push!(checks, ("paper: MC CE at least 5 steps fewer than MPPI", mc_steps[:cemppi] <= mc_steps[:mppi] - 5))
+push!(checks, ("paper: MC CMA fewer steps than MPPI", mc_steps[:cmamppi] < mc_steps[:mppi]))
+
+# --- Car racing, 1 car, 1 lap, 1500 effective samples ----------------------------------------------------------
+# A regression check, not a paper result: laps took 484 to 487 steps with both MPPI and CE when this was written.
+if RUN_CAR
+    println("[demo] Car racing: MPOPI-CE 375 samples x 4 AIS iterations, 1 car, 1 lap, $CAR_TRIALS trial(s)")
+    car = redirect_stderr(devnull) do  # hide the progress bar
+        run_captured("car_cemppi", simulate_car_racing; policy_type=:cemppi, num_cars=1, laps=1, num_steps=1000,
+            num_trials=CAR_TRIALS, num_samples=375, ais_its=4, horizon=50, λ=10.0, α=1.0,
+            ce_elite_threshold=0.8, ce_Σ_est=:mle, seed=SEED)
+    end
+    # Columns with 1 lap: reward, steps, reward/step, lap 1, mean V, max V, mean β, max β, β viol, T viol, time.
+    # The lap column is 0 if the lap was not finished.
+    push!(checks, ("regression: car finishes the lap in at most 500 steps", car.min[4] > 0 && car.max[4] <= 500))
+    push!(checks, ("regression: car has no track or sideslip violations", car.max[9] == 0 && car.max[10] == 0))
+end
 
 # --- HalfCheetah-v4 (paper Table II), 250 effective samples -----------------------------------------------------
 if RUN_HC
@@ -60,10 +90,10 @@ if RUN_HC
     @printf("[demo] HalfCheetah-v4 total reward: MPPI(250)=%.0f ± %.0f (paper 1554 ± 224), CE(50x5)=%.0f ± %.0f (paper 2154 ± 223)\n",
         hc_mppi.reward, ci95(hc_mppi.reward_std, HC_TRIALS), hc_ce.reward, ci95(hc_ce.reward_std, HC_TRIALS))
     if HC_STEPS == 250
-        push!(checks, ("HC MPPI(250) mean reward within ±25% of 1554", 0.75 * 1554 <= hc_mppi.reward <= 1.25 * 1554))
-        push!(checks, ("HC CE(50x5) mean reward within ±25% of 2154", 0.75 * 2154 <= hc_ce.reward <= 1.25 * 2154))
+        push!(checks, ("paper: HC MPPI(250) mean reward within ±25% of 1554", 0.75 * 1554 <= hc_mppi.reward <= 1.25 * 1554))
+        push!(checks, ("paper: HC CE(50x5) mean reward within ±25% of 2154", 0.75 * 2154 <= hc_ce.reward <= 1.25 * 2154))
     end
-    push!(checks, ("HC CE(50x5) mean reward > MPPI(250)", hc_ce.reward > hc_mppi.reward))
+    push!(checks, ("paper: HC CE(50x5) mean reward > MPPI(250)", hc_ce.reward > hc_mppi.reward))
 end
 
 for (name, ok) in checks

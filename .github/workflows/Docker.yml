@@ -36,7 +36,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Build image
         run: docker build -t mpopis:demo .
-      - name: MountainCar demo
+      - name: MountainCar and car racing demo
         if: ${{ !inputs.full_demo }}
         run: docker run --rm -e RUN_HC=0 mpopis:demo
       - name: HalfCheetah-v4 smoke test
