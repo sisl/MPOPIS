@@ -36,7 +36,8 @@ If you want to use the MuJoCo environments, ensure you have `envpool` installed 
 install_mujoco_requirements()
 ```
 
-A Docker image with these dependencies is also available. See [docker/README.md](docker/README.md) for instructions and an independent replication of some of the paper's results.
+> [!NOTE]
+> **Prefer Docker?** The repository includes a Dockerfile that sets up Julia, MPOPIS, and the MuJoCo requirements for you, with a demo that checks results against the paper. See [docker/README.md](docker/README.md) for instructions and an independent replication of some of the paper's results.
 
 Now, we can use the built-in example to simulate the MountainCar environment:
 ```julia

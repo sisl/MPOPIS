@@ -1,0 +1,13 @@
+version: 2
+updates:
+  - package-ecosystem: julia
+    directory: /
+    schedule:
+      interval: monthly
+    ignore:
+      # Capped on purpose: 0.25.119 and later break simulate_model (issue 14). Remove this once that is fixed.
+      - dependency-name: Distributions
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
