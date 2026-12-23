@@ -1,0 +1,35 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    name: Julia ${{ matrix.version }}
+    runs-on: ubuntu-24.04 # Julia 1.9 does not start on Ubuntu 26.04 (glibc 2.41+)
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['1.9', '1.10', '1']
+    env:
+      GKSwstype: '100' # Plots without a display
+      PYTHON: '' # Let PyCall install its own Python
+      JULIA_NUM_THREADS: '3'
+      JULIA_PKG_PRECOMPILE_AUTO: '0' # Julia 1.10+ cannot precompile MPOPIS, but can load it
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: ${{ matrix.version }}
+      - uses: julia-actions/cache@v3
+      - uses: julia-actions/julia-buildpkg@v1
+      - uses: julia-actions/julia-runtest@v1
+        with:
+          coverage: false
