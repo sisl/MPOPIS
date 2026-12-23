@@ -1,7 +1,7 @@
 name = "MPOPIS"
 uuid = "e8a75bc8-90e1-4072-945a-20230e5738f6"
 authors = ["Dylan Asmar <asmar@stanford.edu>"]
-version = "0.2.0"
+version = "0.2.1"
 
 [deps]
 CSV = "336ed68f-0bac-5ca0-87d4-7b16caf5d00b"
