@@ -118,6 +118,7 @@ function simulate_cartpole(;
         )
 
         seed!(env, seed + k)
+        reset!(env) # Redraw the initial state using the seeded rng
         seed!(pol, seed + k)
 
         # Start timer
