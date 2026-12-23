@@ -12,7 +12,7 @@ concurrency:
 jobs:
   test:
     name: Julia ${{ matrix.version }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Julia 1.9 does not start on Ubuntu 26.04 (glibc 2.41+)
     timeout-minutes: 45
     strategy:
       fail-fast: false
