@@ -7,6 +7,9 @@ updates:
     ignore:
       # Capped on purpose: 0.25.119 and later break simulate_model (issue 14). Remove this once that is fixed.
       - dependency-name: Distributions
+      # ReinforcementLearning 0.11 only works with DomainSets 0.7. Remove this once a newer release allows 0.8.
+      - dependency-name: DomainSets
+        versions: [">= 0.8"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
