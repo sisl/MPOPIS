@@ -1,0 +1,49 @@
+name: Docker
+on:
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - docker/**
+      - src/**
+      - Project.toml
+      - .github/workflows/Docker.yml
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - docker/**
+      - src/**
+      - Project.toml
+      - .github/workflows/Docker.yml
+  workflow_dispatch:
+    inputs:
+      full_demo:
+        description: Run the full demo, including HalfCheetah-v4 (over 30 min)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.full_demo }}
+  cancel-in-progress: true
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build image
+        run: docker build -t mpopis:demo .
+      - name: MountainCar and car racing demo
+        if: ${{ !inputs.full_demo }}
+        run: docker run --rm -e RUN_HC=0 mpopis:demo
+      - name: HalfCheetah-v4 smoke test
+        if: ${{ !inputs.full_demo }}
+        run: >
+          docker run --rm mpopis:demo julia --threads=3 -e
+          'using MPOPIS; simulate_envpool_env("HalfCheetah-v4"; frame_skip=5, num_steps=5, num_samples=50, ais_its=2, seed=1)'
+      - name: Full demo
+        if: ${{ inputs.full_demo }}
+        run: docker run --rm mpopis:demo
