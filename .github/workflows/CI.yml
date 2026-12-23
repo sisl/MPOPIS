@@ -33,3 +33,5 @@ jobs:
       - uses: julia-actions/julia-runtest@v1
         with:
           coverage: false
+          # Dependabot PRs are tested with the newest allowed versions, but some of those need Julia 1.10+
+          force_latest_compatible_version: ${{ matrix.version == '1.9' && 'false' || 'auto' }}

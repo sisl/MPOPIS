@@ -13,7 +13,7 @@ end
 
 function Track(infile::String, width::Vector{Float64}; sample_factor=20)
     csv_data = CSV.File(infile, header=false)
-    csv_data.cols == 2 || error("Can only have 2 columns for a track file")
+    length(propertynames(csv_data)) == 2 || error("Can only have 2 columns for a track file")
     length(csv_data.Column1) == length(width) || error("Supplied width vector does not match length of track file")
     x = csv_data.Column1
     y = csv_data.Column2
