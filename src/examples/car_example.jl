@@ -47,7 +47,7 @@ kwargs:
  - text_with_plot = true,                            # Plot car 1 state info on plot
  - text_on_plot_xy = (80.0, -60.0)                   # XY position of output text (if applicable)
  - save_gif = false,                                 # Save gif
- - backend = nothing,                                # GPU for the rollouts, e.g. MetalBackend() or CUDABackend()
+ - backend = nothing,                                # GPU for the rollouts, e.g. MetalBackend() or CUDABackend(). `nothing` uses the CPU threads. See the README
 """
 function simulate_car_racing(;
     num_trials = 1,

@@ -34,6 +34,7 @@ kwargs:
     - rng::AbstractRNG = Random.GLOBAL_RNG,
     - log::Bool = false,
     - backend = nothing,           # KernelAbstractions backend for the rollouts, such as MetalBackend() or CUDABackend()
+                                   # `nothing` uses the CPU threads. See "Rollouts on a GPU" in the README
     - precision::Type = Float32,   # Type of the numbers on the backend
 With a backend, the model comes from the `env` given here. Later calls only take the state of their `env`.
 """
