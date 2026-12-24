@@ -58,6 +58,27 @@ simulate_car_racing(num_cars=3, plot_traj=true, save_gif=true)
 ```
 <img src="https://github.com/sisl/MPOPIS/blob/main/gifs/mcr-3-cemppi-150-50-10.0-1.0-10-0.8-ss-1-2.gif" width="450" height="450" />
 
+### Rollouts on a GPU
+The car racing rollouts can run on any GPU with a [KernelAbstractions.jl](https://github.com/JuliaGPU/KernelAbstractions.jl) backend. Add the package of your GPU and pass its backend:
+```julia
+using MPOPIS, Metal                                                # Apple silicon
+simulate_car_racing(num_samples=1500, backend=MetalBackend())
+```
+
+| GPU | Package | Backend |
+| --- | --- | --- |
+| Apple silicon | `Metal` | `MetalBackend()` |
+| NVIDIA | `CUDA` | `CUDABackend()` |
+| AMD | `AMDGPU` | `ROCBackend()` |
+| Intel | `oneAPI` | `oneAPIBackend()` |
+
+`backend=CPU()` runs the same code without a GPU, for tests. The default, `backend=nothing`, steps copies of the environment on the CPU threads.
+
+- All of the policies take the `backend` keyword. The sampling and the AIS updates stay on the CPU.
+- The rollouts use `Float32`, because Apple GPUs do not have `Float64`. The policies also take `precision=Float64` for backends that support it.
+- A GPU needs many samples to be faster. To compare it with your CPU: `julia --project=benchmark -t auto benchmark/car_rollouts.jl metal`
+- To use your own dynamics and cost, define a `RolloutModel`. [src/rollouts.jl](src/rollouts.jl) describes the methods, and `PointModel` in [test/runtests.jl](test/runtests.jl) is a complete example.
+
 Run a MuJoCo environment:
 ```julia
 simulate_envpool_env(

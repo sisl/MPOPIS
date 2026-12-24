@@ -6,7 +6,7 @@ using IntervalSets: ClosedInterval
 
 import MPOPIS: RLBase
 
-# A point that moves by `u` at each step, with a quadratic cost.
+# A point that moves by `u` at each step, with a quadratic cost. It is also the example of a custom `RolloutModel`.
 mutable struct PointEnv <: AbstractEnv
     state::Vector{Float64}
     weight::Float64
@@ -16,6 +16,14 @@ RLBase.action_space(::PointEnv) = ClosedInterval([-10.0, -10.0], [10.0, 10.0])
 RLBase.reward(env::PointEnv) = -env.weight * ((env.state[1] - 1)^2 + 100 * (env.state[1] + env.state[2])^2)
 (env::PointEnv)(a::Vector{Float64}) = (env.state = env.state + a; env)
 
+struct PointModel{T} <: MPOPIS.RolloutModel
+    weight::T
+end
+MPOPIS.state_size(::PointModel) = Val(2)
+MPOPIS.control_size(::PointModel) = Val(2)
+MPOPIS.model_step(::PointModel, x, u) = x + u
+MPOPIS.stage_cost(m::PointModel, x) = (m.weight * ((x[1] - 1)^2 + 100 * (x[1] + x[2])^2), zero(m.weight))
+MPOPIS.device_model(env::PointEnv, ::Type{T}) where {T} = PointModel{T}(env.weight)
 
 const POLICIES = (:gmppi, :mppi, :pmcmppi, :μaismppi, :μΣaismppi, :cemppi, :cmamppi)
 
@@ -98,5 +106,38 @@ end
         @test all(<=(0), pol.ws[pol.m_elite+1:end])
         cost, _, _ = MPOPIS.calculate_trajectory_costs(pol, env)
         @test sum(cost) / length(cost) < 1
+    end
+
+    @testset "Rollouts on a backend, $num_cars car(s)" for num_cars in (1, 2, 3)
+        env = num_cars == 1 ? CarRacingEnv(rng=MersenneTwister(1)) : MultiCarRacingEnv(num_cars, rng=MersenneTwister(1))
+        kw = (; num_samples=200, horizon=50, λ=10.0, α=0.9, U₀=repeat([0.05, 0.2], num_cars), cov_mat=repeat([0.0625, 0.1], num_cars), log=true)
+        # The second noise level also covers the samples that leave the track, slide, or crash
+        for noise in (1, 25), policy in (MPPI_Policy, GMPPI_Policy)
+            costs, logs = map((nothing, Float64, Float32)) do T
+                backend = T === nothing ? (;) : (; backend=CPU(), precision=T)
+                pol = policy(env; kw..., cov_mat=noise * kw.cov_mat, rng=MersenneTwister(1), backend...)
+                MPOPIS.calculate_trajectory_costs(pol, env)[1], pol.logger.trajectories
+            end |> r -> (first.(r), last.(r))
+            @test costs[1] ≈ costs[2] rtol = 1e-9
+            @test logs[1] ≈ logs[2] rtol = 1e-9
+            # A sample next to a limit can be on the other side of it in Float32
+            @test count(abs.(costs[1] .- costs[3]) .> 0.1) <= 5
+        end
+    end
+
+    @testset "Car racing $policy on a backend" for policy in POLICIES
+        trials = run_trials(simulate_car_racing; policy_type=policy, num_steps=5, num_samples=50, horizon=20, ais_its=2,
+            seed=1, backend=CPU())
+        cpu = run_trials(simulate_car_racing; policy_type=policy, num_steps=5, num_samples=50, horizon=20, ais_its=2, seed=1)
+        @test trials[1].reward ≈ cpu[1].reward rtol = 1e-3
+    end
+
+    @testset "Custom model on a backend" begin
+        env = PointEnv([0.5, 0.0], 2.0)
+        costs = map((nothing, CPU())) do backend
+            pol = CEMPPI_Policy(env; num_samples=50, horizon=4, U₀=zeros(2), cov_mat=ones(2), backend, precision=Float64, rng=MersenneTwister(1))
+            MPOPIS.calculate_trajectory_costs(pol, env)[1]
+        end
+        @test costs[1] ≈ costs[2]
     end
 end

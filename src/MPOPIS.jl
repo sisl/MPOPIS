@@ -21,6 +21,10 @@ using Plots
 @reexport import Plots.plot
 using ProgressMeter
 using Dates
+using Adapt
+using StaticArrays: SVector
+using KernelAbstractions
+@reexport using KernelAbstractions: CPU
 
 export
     MPPI_Policy,
@@ -69,6 +73,7 @@ include("envs/car_racing.jl")
 include("envs/multi-car_racing.jl")
 include("envs/envpool_env.jl")
 include("utils.jl")
+include("rollouts.jl")
 include("mppi_mpopi_policies.jl")
 include("envs/plots.jl")
 include("examples/example_utils.jl")
