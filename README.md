@@ -84,7 +84,7 @@ env(pol(env))                                                      # One control
 - **Environments:** car racing with any number of cars. MountainCar, CartPole and the MuJoCo environments do not support it. For your own dynamics and cost, define a `RolloutModel`: [src/rollouts.jl](src/rollouts.jl) describes the methods, and `PointModel` in [test/runtests.jl](test/runtests.jl) is a complete example.
 - **What runs on the GPU:** only the rollouts. The sampling and the AIS updates stay on the CPU.
 - **Precision:** `Float32`, because Apple GPUs do not have `Float64`, so results differ slightly from the default. The policies also take `precision=Float64` for backends that support it.
-- **Speed:** a GPU is slower with few samples. For MPPI with one car, an M1 Max is faster from about 150 samples and 6 times faster with 1500, and an NVIDIA A10 is faster from 50 samples and 8 times faster with 1500. To check the accuracy and speed on your machine, or on a rented NVIDIA machine, see [benchmark/README.md](benchmark/README.md).
+- **Speed:** a GPU is slower with few samples. For MPPI with one car, an M1 Max is faster from about 150 samples and 6 times faster with 1500, and an NVIDIA A10 is faster from 50 samples and 8 times faster with 1500. To check the accuracy and speed on your machine, or on an NVIDIA machine, see [benchmark/README.md](benchmark/README.md).
 - **Docker and CI:** the [Docker demo](docker/README.md) runs on the CPU. The CI tests run the GPU code with `CPU()`, not on a GPU.
 
 ### MuJoCo
