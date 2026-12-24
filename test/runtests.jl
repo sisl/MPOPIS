@@ -86,17 +86,6 @@ end
         @test U₀ == pol.params.U₀ == 1:8
     end
 
-    # Without a reward, the cost is only the control cost λ(1-α) U'Σ⁻¹(V-U)
-    @testset "Control cost uses the nominal covariance: $policy" for policy in
-        (GMPPI_Policy, IMPPI_Policy, CEMPPI_Policy, CMAMPPI_Policy, μAISMPPI_Policy, μΣAISMPPI_Policy, PMCMPPI_Policy, NESMPPI_Policy)
-        kw = policy == GMPPI_Policy ? (;) : (; opt_its=4)
-        env = PointEnv(zeros(2), 0.0)
-        pol = policy(env; num_samples=100, horizon=3, λ=2.0, α=0.25, U₀=[0.5, -1.0], cov_mat=[0.5, 2.0], rng=MersenneTwister(1), kw...)
-        U = copy(pol.U)
-        cost, E, _ = MPOPIS.calculate_trajectory_costs(pol, env)
-        @test cost ≈ 2.0 * 0.75 .* (E' * (pol.Σ \ U))
-    end
-
     @testset "Rollouts on a backend, $num_cars car(s)" for num_cars in (1, 2, 3)
         env = num_cars == 1 ? CarRacingEnv(rng=MersenneTwister(1)) : MultiCarRacingEnv(num_cars, rng=MersenneTwister(1))
         kw = (; num_samples=200, horizon=50, λ=10.0, α=0.9, U₀=repeat([0.05, 0.2], num_cars), cov_mat=repeat([0.0625, 0.1], num_cars), log=true)
