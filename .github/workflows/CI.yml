@@ -22,7 +22,6 @@ jobs:
       GKSwstype: '100' # Plots without a display
       PYTHON: '' # Let PyCall install its own Python
       JULIA_NUM_THREADS: '3'
-      JULIA_PKG_PRECOMPILE_AUTO: '0' # Julia 1.10+ cannot precompile MPOPIS, but can load it
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
