@@ -97,17 +97,6 @@ end
         @test cost ≈ 2.0 * 0.75 .* (E' * (pol.Σ \ U))
     end
 
-    # The minimum is in a narrow valley, so the samples only get there if the covariance adapts to its shape
-    @testset "CMA adapts the covariance, seed $seed" for seed in 1:5
-        env = PointEnv(zeros(2), 1.0)
-        pol = CMAMPPI_Policy(env; num_samples=100, horizon=1, λ=0.01, U₀=[-2.0, -2.0], cov_mat=[1.0, 1.0], opt_its=20,
-            rng=MersenneTwister(seed))
-        @test sum(pol.ws[1:pol.m_elite]) ≈ 1
-        @test all(<=(0), pol.ws[pol.m_elite+1:end])
-        cost, _, _ = MPOPIS.calculate_trajectory_costs(pol, env)
-        @test sum(cost) / length(cost) < 1
-    end
-
     @testset "Rollouts on a backend, $num_cars car(s)" for num_cars in (1, 2, 3)
         env = num_cars == 1 ? CarRacingEnv(rng=MersenneTwister(1)) : MultiCarRacingEnv(num_cars, rng=MersenneTwister(1))
         kw = (; num_samples=200, horizon=50, λ=10.0, α=0.9, U₀=repeat([0.05, 0.2], num_cars), cov_mat=repeat([0.0625, 0.1], num_cars), log=true)

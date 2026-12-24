@@ -535,18 +535,13 @@ function CMAMPPI_Policy(env::AbstractEnv;
     m_elite = round(Int, (1.0 - elite_perc_threshold) * m)
     ws = log((m + 1) / 2) .- log.(1:m)
     ws[1:m_elite] ./= sum(ws[1:m_elite])
-    ws[m_elite+1:end] .= min.(ws[m_elite+1:end], 0) # Positive up to m / 2, but only the elite samples may count positively
     μ_eff = 1 / sum(ws[1:m_elite] .^ 2)
     cσ = (μ_eff + 2) / (n + μ_eff + 5)
     dσ = 1 + 2max(0, sqrt((μ_eff - 1) / (n + 1)) - 1) + cσ
     cΣ = (4 + μ_eff / n) / (n + 4 + 2μ_eff / n)
     c1 = 2 / ((n + 1.3)^2 + μ_eff)
     cμ = min(1 - c1, 2 * (μ_eff - 2 + 1 / μ_eff) / ((n + 2)^2 + μ_eff))
-    # Limits of the negative weights from https://arxiv.org/abs/1604.00772 (eqs. 50 to 53). The last one keeps the
-    # covariance positive definite.
-    μ_eff_neg = sum(ws[m_elite+1:end])^2 / sum(ws[m_elite+1:end] .^ 2)
-    neg_sum = min(1 + c1 / cμ, 1 + 2μ_eff_neg / (μ_eff + 2), (1 - c1 - cμ) / (n * cμ))
-    ws[m_elite+1:end] .*= -neg_sum / sum(ws[m_elite+1:end])
+    ws[m_elite+1:end] .*= -(1 + c1 / cμ) / sum(ws[m_elite+1:end])
     E = n^0.5 * (1 - 1 / (4n) + 1 / (21 * n^2))
 
     pol = CMAMPPI_Policy(params, env, U₀, Σ, opt_its, σ, m_elite,
@@ -587,6 +582,7 @@ function calculate_trajectory_costs(pol::CMAMPPI_Policy, env::AbstractEnv)
         if n < N
             # Reorder, select elite samples, fit new distribution
             order = sortperm(trajectory_cost)
+            elite_E = E[:, order[1:m_elite]]
 
             elite_traj_cost = trajectory_cost[order[1:m_elite]]
             if maximum(abs.(diff(elite_traj_cost, dims=1))) < 10e-3
@@ -594,10 +590,10 @@ function calculate_trajectory_costs(pol::CMAMPPI_Policy, env::AbstractEnv)
             end
 
             # selection and mean update
-            δs = E / σ
+            δs = elite_E / σ
             δw = zeros(Float64, cs)
             for rᵢ ∈ 1:cs
-                δw[rᵢ] = ws[1:m_elite]' * δs[rᵢ, order[1:m_elite]]
+                δw[rᵢ] = ws[1:m_elite]' * elite_E[rᵢ, :]
             end
             pol.U += σ * δw
 
@@ -610,18 +606,17 @@ function calculate_trajectory_costs(pol::CMAMPPI_Policy, env::AbstractEnv)
             hσ = Int(norm(pσ) / sqrt(1 - (1 - cσ)^(2n)) < (1.4 + 2 / (cs + 1)) * E_cma)
             pΣ = (1 - cΣ) * pΣ + hσ * sqrt(cΣ * (2 - cΣ) * μ_eff) * δw
 
-            temp_sum = zeros(Float64, cs, cs)
+            temp_sum = 0
             for ii in 1:K
-                δsᵢ = δs[:, order[ii]]
                 if ws[ii] ≥ 0
                     w0 = ws[ii]
                 else
-                    w0 = cs * ws[ii] / norm(C * δsᵢ)^2
+                    w0 = n * ws[ii] / norm(C * δs[order[ii]])^2
                 end
-                temp_sum += w0 * δsᵢ * δsᵢ'
+                temp_sum += w0 * δs[order[ii]] * δs[order[ii]]'
             end
 
-            Σ = (1 - c1 - cμ) * Σ + c1 * (pΣ * pΣ' + (1 - hσ) * cΣ * (2 - cΣ) * Σ) + cμ * temp_sum
+            Σ = (1 - c1 - cμ) * Σ + c1 * (pΣ * pΣ' + (1 - hσ) * cΣ * (2 - cΣ) * Σ) .+ cμ * temp_sum
             Σ = triu(Σ) + triu(Σ, 1)' # enforce symmetry
         end
     end
