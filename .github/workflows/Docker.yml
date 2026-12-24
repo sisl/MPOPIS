@@ -63,6 +63,52 @@ jobs:
           name: results
           path: results
           overwrite: true
+  comment:
+    name: Comment on the pull request
+    needs: demo
+    # Pull requests from forks are skipped, since they only get a read-only token
+    if: >-
+      !cancelled() && needs.demo.outputs.has_results && (github.event_name == 'workflow_dispatch' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: results
+          path: results
+      - name: Post the results, or update the earlier comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR: ${{ github.event.pull_request.number }}
+          DEMO: ${{ inputs.full_demo && 'full' || 'quick' }} # each has its own comment
+        run: |
+          if [ -z "$PR" ]; then # started by hand
+            PR=$(gh pr list --head "$GITHUB_REF_NAME" --state open --json number,isCrossRepository \
+              --jq 'map(select(.isCrossRepository | not))[0].number // empty')
+          fi
+          if [ -z "$PR" ]; then
+            echo "No open pull request for $GITHUB_REF_NAME"
+            exit 0
+          fi
+          git fetch --quiet --depth=1 origin benchmark-results
+          git show FETCH_HEAD:results.csv > log.csv
+          marker="<!-- mpopis-$DEMO-demo -->"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          echo "$marker" > comment.md
+          python3 docker/record_results.py comment results/results.csv log.csv --commit "$COMMIT" --run "$run_url" >> comment.md
+          id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --jq \
+            ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
+          if [ -n "$id" ]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@comment.md --silent
+          else
+            gh pr comment "$PR" --body-file comment.md
+          fi
   record:
     name: Add to the results log
     needs: demo

@@ -1,6 +1,7 @@
 """Summarize the results.csv written by docker/run_demo.jl, or add it to the results log.
 
     python3 docker/record_results.py summary results.csv     # print a Markdown table
+    python3 docker/record_results.py comment results.csv LOG_CSV --commit SHA --run URL  # compare with main, for a PR
     python3 docker/record_results.py record results.csv LOG_DIR --commit SHA --ref BRANCH --event push --run URL
 
 LOG_DIR is a checkout of the benchmark-results branch. `record` adds the rows to its results.csv (replacing any rows with
@@ -35,7 +36,8 @@ def number(text):
 
 
 def mean_ci(row):
-    return number(row["mean"]) + (f" ± {number(row['ci95'])}" if row["ci95"] else "")
+    digits = 0 if abs(float(row["mean"])) >= 1000 else 1
+    return f"{float(row['mean']):.{digits}f}" + (f" ± {float(row['ci95']):.{digits}f}" if row["ci95"] else "")
 
 
 def label(row):
@@ -62,6 +64,31 @@ def summary(rows):
     return (
         f"### Demo results: {first['checks']} checks passed\n\n{table(header, body)}\n\n"
         f"{versions(first)}, {first['arch']}, {first['cpu'] or 'unknown CPU'}, {first['threads']} threads\n"
+    )
+
+
+def comment(rows, log_rows, commit, run):
+    """A pull request comment that compares the results with the latest workflow run on main for each environment and policy."""
+    log_rows = [row for row in log_rows if row["ref"] == "main" and "/actions/runs/" in row["run"]]
+    latest = {key: found[-1] for key, found in series_of(log_rows).items()}
+    body = []
+    for key, (row, *_) in series_of(rows).items():
+        main_result, change = "", ""
+        if key in latest:
+            base = latest[key]
+            main_result = f"{mean_ci(base)} ([{base['commit'][:7]}]({base['run']}))"
+            difference = float(row["mean"]) - float(base["mean"])
+            change = "none" if difference == 0 else f"{100 * difference / abs(float(base['mean'])):+.1f}%"
+        body.append([row["environment"], label(row), row["trials"], row["metric"], mean_ci(row), main_result, change,
+                     row["paper"]])
+    header = ["Environment", "Policy (samples)", "Trials", "Metric", "This run", "Latest on `main`", "Change", "Paper"]
+    first = rows[0]
+    return (
+        f"### Demo results: {first['checks']} checks passed\n\n"
+        f"[Run]({run}) for {commit}\n\n{table(header, body)}\n\n"
+        "Mean ± 95% CI. Fewer steps and higher rewards are better. MountainCar normally repeats exactly, while car racing and "
+        f"MuJoCo results vary between runs.\n\n{versions(first)}, {first['arch']}. "
+        f"[Results log]({REPO}/tree/benchmark-results)\n"
     )
 
 
@@ -187,9 +214,15 @@ def record(rows, log_dir, run_info):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("summary", "record"):
-        command = commands.add_parser(name)
-        command.add_argument("results", type=Path)
+    command = commands.add_parser("summary")
+    command.add_argument("results", type=Path)
+    command = commands.add_parser("comment")
+    command.add_argument("results", type=Path)
+    command.add_argument("log_csv", type=Path)
+    command.add_argument("--commit", required=True)
+    command.add_argument("--run", required=True, help="URL of the workflow run")
+    command = commands.add_parser("record")
+    command.add_argument("results", type=Path)
     command.add_argument("log_dir", type=Path)
     command.add_argument("--commit", required=True)
     command.add_argument("--ref", default="")
@@ -200,6 +233,8 @@ def main():
     rows = read_rows(args.results)
     if args.command == "summary":
         print(summary(rows))
+    elif args.command == "comment":
+        print(comment(rows, read_rows(args.log_csv), args.commit, args.run))
     else:
         record(rows, args.log_dir, {field: getattr(args, field) for field in RUN_FIELDS})
 

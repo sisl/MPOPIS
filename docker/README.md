@@ -56,8 +56,11 @@ and under QEMU. For car racing on a Mac, run MPOPIS in a native Julia installati
 
 The [`benchmark-results`](https://github.com/sisl/MPOPIS/tree/benchmark-results) branch has the results over time, with the
 commit, software versions and run times. The Docker workflow adds each run on `main` and each full demo started by hand
-(Actions > Docker > Run workflow, with "Run the full demo" checked). Other runs, including those on pull requests, only show
-their results on the run's page.
+(Actions > Docker > Run workflow, with "Run the full demo" checked). Every run also shows its results on the run's page.
+
+Runs for a pull request post their results as a comment on it, compared with the latest results on `main`. For a full demo,
+start the workflow by hand on the pull request's branch. The quick and full demos each have one comment, which later runs
+update. Pull requests from forks do not get comments.
 
 To keep the results of a local run, including `results.csv`:
 
