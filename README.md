@@ -14,6 +14,7 @@ Results of the [Docker demo](https://github.com/sisl/MPOPIS/tree/main/docker) ov
 | Date | Commit | Branch | Trigger | Versions | Arch | Trials | Checks | MPPI (40) | CE (20x2) | PMC (20x2) | μ-AIS (20x2) | μΣ-AIS (20x2) | CMA (20x2) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Paper |  |  |  |  |  |  |  | 93.34 | 80.56 | 104.0 | 88.88 | 89.95 | 84.15 |
+| [2026-12-24](https://github.com/sisl/MPOPIS/actions/runs/51659222860) | [77065be](https://github.com/sisl/MPOPIS/commit/77065bec1924294159532942a7eff5f4b0ca91b8) | `main` | push | Julia 1.10.14, Python 3.13.5, EnvPool 1.3.0 | x86_64 | 200 | 10/10 | 94.6 ± 3.2 | 80.3 ± 1.9 | 103.7 ± 3.5 | 87.1 ± 2.5 | 90.5 ± 3.0 | 84.9 ± 2.2 |
 | [2026-12-24](https://github.com/sisl/MPOPIS/actions/runs/51593822434) | [0f5a1a3](https://github.com/sisl/MPOPIS/commit/0f5a1a300683a3aea00426782b37cac1086187f2) | `main` | workflow_dispatch | Julia 1.10.14, Python 3.13.5, EnvPool 1.3.0 | x86_64 | 200 | 13/13 | 94.6 ± 3.2 | 80.3 ± 1.9 | 103.7 ± 3.5 | 87.1 ± 2.5 | 90.5 ± 3.0 | 84.9 ± 2.2 |
 | [2026-12-24](https://github.com/sisl/MPOPIS/actions/runs/51593773063) | [0f5a1a3](https://github.com/sisl/MPOPIS/commit/0f5a1a300683a3aea00426782b37cac1086187f2) | `main` | push | Julia 1.10.14, Python 3.13.5, EnvPool 1.3.0 | x86_64 | 200 | 10/10 | 94.6 ± 3.2 | 80.3 ± 1.9 | 103.7 ± 3.5 | 87.1 ± 2.5 | 90.5 ± 3.0 | 84.9 ± 2.2 |
 | [2026-12-24](https://github.com/sisl/MPOPIS/actions/runs/51591530394) | [6e6ebbd](https://github.com/sisl/MPOPIS/commit/6e6ebbdf544965d076189a87aee2a0a7b4409897) | `main` | push | Julia 1.9.4, Python 3.11.2, EnvPool 1.1.1 | x86_64 | 200 | 10/10 | 94.6 ± 3.2 | 80.3 ± 1.9 | 103.7 ± 3.5 | 87.1 ± 2.5 | 90.5 ± 3.0 | 84.9 ± 2.2 |
@@ -62,6 +63,7 @@ Results of the [Docker demo](https://github.com/sisl/MPOPIS/tree/main/docker) ov
 
 | Date | Commit | Branch | Trigger | Versions | Arch | Trials | Checks | CE (375x4) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| [2026-12-24](https://github.com/sisl/MPOPIS/actions/runs/51659222860) | [77065be](https://github.com/sisl/MPOPIS/commit/77065bec1924294159532942a7eff5f4b0ca91b8) | `main` | push | Julia 1.10.14, Python 3.13.5, EnvPool 1.3.0 | x86_64 | 1 | 10/10 | 484.0 |
 | [2026-12-24](https://github.com/sisl/MPOPIS/actions/runs/51593822434) | [0f5a1a3](https://github.com/sisl/MPOPIS/commit/0f5a1a300683a3aea00426782b37cac1086187f2) | `main` | workflow_dispatch | Julia 1.10.14, Python 3.13.5, EnvPool 1.3.0 | x86_64 | 1 | 13/13 | 485.0 |
 | [2026-12-24](https://github.com/sisl/MPOPIS/actions/runs/51593773063) | [0f5a1a3](https://github.com/sisl/MPOPIS/commit/0f5a1a300683a3aea00426782b37cac1086187f2) | `main` | push | Julia 1.10.14, Python 3.13.5, EnvPool 1.3.0 | x86_64 | 1 | 10/10 | 485.0 |
 | [2026-12-24](https://github.com/sisl/MPOPIS/actions/runs/51591530394) | [6e6ebbd](https://github.com/sisl/MPOPIS/commit/6e6ebbdf544965d076189a87aee2a0a7b4409897) | `main` | push | Julia 1.9.4, Python 3.11.2, EnvPool 1.1.1 | x86_64 | 1 | 10/10 | 485.0 |
