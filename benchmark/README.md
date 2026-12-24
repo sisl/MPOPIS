@@ -93,6 +93,28 @@ If the script says that CUDA cannot use a GPU, run `julia --project=benchmark -e
 
 The rest of the backend time is sampling and the AIS updates, which stay on the CPU.
 
-### NVIDIA
+### NVIDIA A10
 
-Not tested yet.
+Intel Xeon Platinum 8358 with 30 Julia threads (30 vCPUs), Julia 1.13.5, CUDA.jl 6.4.2. All of the accuracy checks pass, in
+`Float32` and `Float64`. The times are for `Float32`:
+
+| Policy | Cars | Samples | CPU threads | Backend | Rollouts | Speedup |
+| --- | --- | --- | --- | --- | --- | --- |
+| MPPI | 1 | 50 | 1.6 | 1.2 | 0.7 | 1.3x |
+| MPPI | 1 | 100 | 2.2 | 1.3 | 0.7 | 1.7x |
+| MPPI | 1 | 150 | 3.6 | 1.4 | 0.8 | 2.6x |
+| MPPI | 1 | 300 | 8.9 | 1.6 | 0.9 | 5.7x |
+| MPPI | 1 | 1500 | 49.5 | 4.5 | 1.8 | 11.1x |
+| MPPI | 1 | 10000 | 232.0 | 18.1 | 3.7 | 12.8x |
+| MPPI | 1 | 50000 | 1203.2 | 113.1 | 13.9 | 10.6x |
+| MPPI | 3 | 50 | 5.5 | 4.2 | 2.1 | 1.3x |
+| MPPI | 3 | 150 | 20.5 | 4.5 | 2.2 | 4.5x |
+| MPPI | 3 | 1500 | 129.4 | 11.3 | 5.4 | 11.5x |
+| MPPI | 3 | 10000 | 829.7 | 59.9 | 8.5 | 13.9x |
+| CE x 10 | 1 | 50 | 20.2 | 12.4 | 7.2 | 1.6x |
+| CE x 10 | 1 | 150 | 76.5 | 13.3 | 7.5 | 5.8x |
+| CE x 10 | 1 | 1500 | 666.3 | 40.0 | 17.8 | 16.6x |
+| CE x 10 | 3 | 150 | 168.2 | 62.5 | 22.6 | 2.7x |
+| CE x 10 | 3 | 1500 | 1643.1 | 132.2 | 54.0 | 12.4x |
+
+With 50,000 samples, the rollouts take only 13.9 of the 113.1 ms, so sampling on the CPU limits the speedup.

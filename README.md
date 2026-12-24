@@ -76,7 +76,7 @@ env(pol(env))                                                      # One control
 | --- | --- | --- |
 | `nothing` (default) | | CPU threads, in `Float64`. Start Julia with `-t auto` to use them all. `:mppi` only uses one thread, the other policies use all of them. |
 | `MetalBackend()` | `Metal` | Apple silicon GPU |
-| `CUDABackend()` | `CUDA` | NVIDIA GPU (not tested yet) |
+| `CUDABackend()` | `CUDA` | NVIDIA GPU |
 | `ROCBackend()` | `AMDGPU` | AMD GPU (not tested yet) |
 | `oneAPIBackend()` | `oneAPI` | Intel GPU (not tested yet) |
 | `CPU()` | | CPU, with the same code as the GPUs. For tests. |
@@ -84,7 +84,7 @@ env(pol(env))                                                      # One control
 - **Environments:** car racing with any number of cars. MountainCar, CartPole and the MuJoCo environments do not support it. For your own dynamics and cost, define a `RolloutModel`: [src/rollouts.jl](src/rollouts.jl) describes the methods, and `PointModel` in [test/runtests.jl](test/runtests.jl) is a complete example.
 - **What runs on the GPU:** only the rollouts. The sampling and the AIS updates stay on the CPU.
 - **Precision:** `Float32`, because Apple GPUs do not have `Float64`, so results differ slightly from the default. The policies also take `precision=Float64` for backends that support it.
-- **Speed:** a GPU is slower with few samples. On an M1 Max with one car, it is faster from about 150 samples for MPPI, and 6 times faster with 1500. To check the accuracy and speed on your machine, or on a rented NVIDIA machine, see [benchmark/README.md](benchmark/README.md).
+- **Speed:** a GPU is slower with few samples. For MPPI with one car, an M1 Max is faster from about 150 samples and 6 times faster with 1500, and an NVIDIA A10 is faster from 50 samples and 11 times faster with 1500. To check the accuracy and speed on your machine, or on a rented NVIDIA machine, see [benchmark/README.md](benchmark/README.md).
 - **Docker and CI:** the [Docker demo](docker/README.md) runs on the CPU. The CI tests run the GPU code with `CPU()`, not on a GPU.
 
 ### MuJoCo
