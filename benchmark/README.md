@@ -24,7 +24,7 @@ commit. The script exits with an error if a check fails, and does not time wrong
   normal noise and 25 times as much. It uses `Float32`, and also `Float64` on GPUs that support it.
 - **Policies:** the controls of one step with each of the eight policies.
 - **Timing:** one control step for MPPI and MPOPI-CE, with 50 to 50,000 samples. The CPU column depends on the number of Julia
-  threads, so use `-t auto` and compare it on the same machine.
+  threads. Start with `-t auto`. On a cloud machine, also try half as many threads, because two vCPUs usually share one core.
 
 A few samples may differ by a whole penalty. They are so close to a limit, or so slow, that `Float32` rounding decides on it. The
 `Allowed` column has the limit for each case.
@@ -95,26 +95,28 @@ The rest of the backend time is sampling and the AIS updates, which stay on the 
 
 ### NVIDIA A10
 
-Intel Xeon Platinum 8358 with 30 Julia threads (30 vCPUs), Julia 1.13.5, CUDA.jl 6.4.2. All of the accuracy checks pass, in
-`Float32` and `Float64`. The times are for `Float32`:
+Intel Xeon Platinum 8358 (30 vCPUs) with 15 Julia threads, Julia 1.13.5, CUDA.jl 6.4.2. All of the accuracy checks pass on Julia
+1.10.14 and 1.13.5, in `Float32` and `Float64`. The times are for `Float32`:
 
 | Policy | Cars | Samples | CPU threads | Backend | Rollouts | Speedup |
 | --- | --- | --- | --- | --- | --- | --- |
-| MPPI | 1 | 50 | 1.6 | 1.2 | 0.7 | 1.3x |
-| MPPI | 1 | 100 | 2.2 | 1.3 | 0.7 | 1.7x |
-| MPPI | 1 | 150 | 3.6 | 1.4 | 0.8 | 2.6x |
-| MPPI | 1 | 300 | 8.9 | 1.6 | 0.9 | 5.7x |
-| MPPI | 1 | 1500 | 49.5 | 4.5 | 1.8 | 11.1x |
-| MPPI | 1 | 10000 | 232.0 | 18.1 | 3.7 | 12.8x |
-| MPPI | 1 | 50000 | 1203.2 | 113.1 | 13.9 | 10.6x |
-| MPPI | 3 | 50 | 5.5 | 4.2 | 2.1 | 1.3x |
-| MPPI | 3 | 150 | 20.5 | 4.5 | 2.2 | 4.5x |
-| MPPI | 3 | 1500 | 129.4 | 11.3 | 5.4 | 11.5x |
-| MPPI | 3 | 10000 | 829.7 | 59.9 | 8.5 | 13.9x |
-| CE x 10 | 1 | 50 | 20.2 | 12.4 | 7.2 | 1.6x |
-| CE x 10 | 1 | 150 | 76.5 | 13.3 | 7.5 | 5.8x |
-| CE x 10 | 1 | 1500 | 666.3 | 40.0 | 17.8 | 16.6x |
-| CE x 10 | 3 | 150 | 168.2 | 62.5 | 22.6 | 2.7x |
-| CE x 10 | 3 | 1500 | 1643.1 | 132.2 | 54.0 | 12.4x |
+| MPPI | 1 | 50 | 1.4 | 1.2 | 0.7 | 1.2x |
+| MPPI | 1 | 100 | 4.0 | 1.3 | 0.7 | 3.1x |
+| MPPI | 1 | 150 | 4.8 | 1.3 | 0.8 | 3.7x |
+| MPPI | 1 | 300 | 8.9 | 1.8 | 0.8 | 5.1x |
+| MPPI | 1 | 1500 | 33.7 | 4.0 | 1.8 | 8.4x |
+| MPPI | 1 | 10000 | 227.4 | 14.3 | 3.6 | 15.9x |
+| MPPI | 1 | 50000 | 1091.4 | 104.6 | 13.3 | 10.4x |
+| MPPI | 3 | 50 | 7.0 | 4.5 | 2.1 | 1.6x |
+| MPPI | 3 | 150 | 20.0 | 4.6 | 2.2 | 4.4x |
+| MPPI | 3 | 1500 | 132.2 | 11.3 | 5.4 | 11.7x |
+| MPPI | 3 | 10000 | 702.2 | 55.9 | 8.3 | 12.6x |
+| CE x 10 | 1 | 50 | 20.8 | 12.4 | 7.2 | 1.7x |
+| CE x 10 | 1 | 150 | 38.3 | 13.6 | 7.8 | 2.8x |
+| CE x 10 | 1 | 1500 | 593.4 | 38.2 | 17.6 | 15.5x |
+| CE x 10 | 3 | 150 | 165.7 | 52.7 | 21.9 | 3.1x |
+| CE x 10 | 3 | 1500 | 1072.8 | 127.4 | 53.9 | 8.4x |
 
-With 50,000 samples, the rollouts take only 13.9 of the 113.1 ms, so sampling on the CPU limits the speedup.
+With 50,000 samples, the rollouts take only 13.3 of the 104.6 ms, so sampling on the CPU limits the speedup.
+
+With 30 threads (`-t auto`), the CPU was often slower, for example 49.5 instead of 33.7 ms for MPPI with 1 car and 1500 samples.
