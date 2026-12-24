@@ -31,10 +31,11 @@ Use the julia package manager to add the MPOPIS module:
 ] add https://github.com/sisl/MPOPIS
 using MPOPIS
 ```
-If you want to use the MuJoCo environments, ensure you have `envpool` installed in your `PyCall` distribution:
+If you want to use the MuJoCo environments, ensure you have `envpool` 1.1.1 or later (Python 3.11 or later) installed in your `PyCall` distribution:
 ```julia
 install_mujoco_requirements()
 ```
+On a minimal Linux system, recent `envpool` versions also need the system OpenGL libraries (e.g. `apt install libegl1 libopengl0 libgl1`).
 
 > [!NOTE]
 > **Prefer Docker?** The repository includes a Dockerfile that sets up Julia, MPOPIS, and the MuJoCo requirements for you, with a demo that checks results against the paper. See [docker/README.md](docker/README.md) for instructions and an independent replication of some of the paper's results.
@@ -103,7 +104,7 @@ Trials MIN:       115.46 :   50.00:         2.31 :   19.53
 Trials MAX:       126.08 :   50.00:         2.52 :   19.55
 ```
 
-The `output_acts_file` option, outputs a csv with the actions for the given environment. If you have the required python libraries installed (i.e. gym, numpy, imageio, and argparse), you can use the provided python script to generate a gif. By default, the `simulate_envpool_env` function outputs the action csv into the `./acts` directory. The parameters to `make_mujoco_gif.py` are
+The `output_acts_file` option, outputs a csv with the actions for the given environment. If you have the required python libraries installed (i.e. `gymnasium[mujoco]`, `numpy`, and `imageio` 2.28 or later), you can use the provided python script to generate a gif. By default, the `simulate_envpool_env` function outputs the action csv into the `./acts` directory. The parameters to `make_mujoco_gif.py` are
  - `-env`: environment name (e.g. 'Ant-v4')
  - `-af`: action csv file
  - `-o`: output gif file name without the extension (e.g. 'output_fname')

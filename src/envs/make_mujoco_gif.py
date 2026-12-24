@@ -1,5 +1,5 @@
 
-import gym
+import gymnasium as gym
 import numpy as np
 import imageio
 import argparse
@@ -33,7 +33,7 @@ def main():
         )
     assert acts.shape[1] == env.action_space.shape[0], "Action dim doesn't match"
     mujoco_frame_skip = 100 / env.metadata["render_fps"]
-    dur = 0.01 * mujoco_frame_skip
+    dur = 10 * mujoco_frame_skip # milliseconds (imageio 2.28 or later)
 
     o = env.reset() 
     ep_obs = []

@@ -58,7 +58,7 @@ function EnvpoolEnv(
             )
     """
 
-    py_env = py"get_envs_ep"(task, "gym", num_envs, frame_skip)
+    py_env = py"get_envs_ep"(task, "gymnasium", num_envs, frame_skip)
     env_data = py_env.reset()
     py_obs_len = py_env.observation_space.shape[1]
     
@@ -197,5 +197,5 @@ function write_acts_to_file(env::EnvpoolEnv, fname::String)
 end
 
 function install_mujoco_requirements()
-    run(`$(PyCall.python) -m pip install envpool`)
+    run(`$(PyCall.python) -m pip install 'envpool>=1.1.1'`)
 end
