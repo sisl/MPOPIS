@@ -1,3 +1,5 @@
 *.vscode
 Manifest.toml
 *.DS_Store
+benchmark/Project.toml
+benchmark/results/

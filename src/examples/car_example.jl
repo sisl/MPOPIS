@@ -47,6 +47,7 @@ kwargs:
  - text_with_plot = true,                            # Plot car 1 state info on plot
  - text_on_plot_xy = (80.0, -60.0)                   # XY position of output text (if applicable)
  - save_gif = false,                                 # Save gif
+ - backend = nothing,                                # GPU for the rollouts, e.g. MetalBackend() or CUDABackend(). `nothing` uses the CPU threads. See the README
 """
 function simulate_car_racing(;
     num_trials = 1,
@@ -78,6 +79,7 @@ function simulate_car_racing(;
     text_with_plot = true,
     text_on_plot_xy = (80.0, -60.0),
     save_gif = false,
+    backend = nothing,
 )
 
     if num_cars > 1
@@ -181,7 +183,8 @@ function simulate_car_racing(;
             ais_its, 
             λ_ais, 
             ce_elite_threshold, ce_Σ_est,
-            cma_σ, cma_elite_threshold,  
+            cma_σ, cma_elite_threshold;
+            backend = backend,
         )
 
         seed!(env, seed + k)

@@ -12,12 +12,12 @@ concurrency:
 jobs:
   test:
     name: Julia ${{ matrix.version }}
-    runs-on: ubuntu-24.04 # Julia 1.9 does not start on Ubuntu 26.04 (glibc 2.41+)
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        version: ['1.9', '1.10', '1']
+        version: ['1.10', '1']
     env:
       GKSwstype: '100' # Plots without a display
       PYTHON: '' # Let PyCall install its own Python
@@ -32,5 +32,3 @@ jobs:
       - uses: julia-actions/julia-runtest@v1
         with:
           coverage: false
-          # Dependabot PRs are tested with the newest allowed versions, but some of those need Julia 1.10+
-          force_latest_compatible_version: ${{ matrix.version == '1.9' && 'false' || 'auto' }}

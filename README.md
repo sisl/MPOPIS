@@ -58,6 +58,36 @@ simulate_car_racing(num_cars=3, plot_traj=true, save_gif=true)
 ```
 <img src="https://github.com/sisl/MPOPIS/blob/main/gifs/mcr-3-cemppi-150-50-10.0-1.0-10-0.8-ss-1-2.gif" width="450" height="450" />
 
+### Rollouts on a GPU
+The rollouts run on the CPU by default. The car racing rollouts can also run on a GPU, with a [KernelAbstractions.jl](https://github.com/JuliaGPU/KernelAbstractions.jl) backend. Add the package of your GPU (e.g. `] add Metal`) and pass its backend:
+```julia
+using MPOPIS, Metal                                                # Apple silicon
+simulate_car_racing(num_samples=1500, backend=MetalBackend())
+```
+
+All of the policies take the same keyword:
+```julia
+env = CarRacingEnv()
+pol = CEMPPI_Policy(env; num_samples=1500, horizon=50, λ=10.0, U₀=zeros(2), cov_mat=[0.0625, 0.1], Σ_est=:ss, backend=MetalBackend())
+env(pol(env))                                                      # One control step
+```
+
+| `backend` | Package | Rollouts run on |
+| --- | --- | --- |
+| `nothing` (default) | | CPU threads, in `Float64`. Start Julia with `-t auto` to use them all. `:mppi` only uses one thread, the other policies use all of them. |
+| `MetalBackend()` | `Metal` | Apple silicon GPU |
+| `CUDABackend()` | `CUDA` | NVIDIA GPU |
+| `ROCBackend()` | `AMDGPU` | AMD GPU (not tested yet) |
+| `oneAPIBackend()` | `oneAPI` | Intel GPU (not tested yet) |
+| `CPU()` | | CPU, with the same code as the GPUs. For tests. |
+
+- **Environments:** car racing with any number of cars. MountainCar, CartPole and the MuJoCo environments do not support it. For your own dynamics and cost, define a `RolloutModel`: [src/rollouts.jl](src/rollouts.jl) describes the methods, and `PointModel` in [test/runtests.jl](test/runtests.jl) is a complete example.
+- **What runs on the GPU:** only the rollouts. The sampling and the AIS updates stay on the CPU.
+- **Precision:** `Float32`, because Apple GPUs do not have `Float64`, so results differ slightly from the default. The policies also take `precision=Float64` for backends that support it.
+- **Speed:** a GPU is slower with few samples. For MPPI with one car, an M1 Max is faster from about 150 samples and 6 times faster with 1500, and an NVIDIA A10 is faster from 50 samples and 8 times faster with 1500. To check the accuracy and speed on your machine, or on a rented NVIDIA machine, see [benchmark/README.md](benchmark/README.md).
+- **Docker and CI:** the [Docker demo](docker/README.md) runs on the CPU. The CI tests run the GPU code with `CPU()`, not on a GPU.
+
+### MuJoCo
 Run a MuJoCo environment:
 ```julia
 simulate_envpool_env(

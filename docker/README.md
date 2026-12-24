@@ -46,6 +46,10 @@ The image runs natively on x86-64 and ARM64, including Apple Silicon Macs. Avoid
 Apple Silicon: under Rosetta the demo crashed with 3 threads, and car racing failed with "Action is not in action space"
 because the tire forces were miscalculated (seen with Docker Desktop and Julia 1.9.4).
 
+The demo does not use a GPU: all of the rollouts run on the CPU. On a Mac, containers cannot access the GPU, so run MPOPIS outside
+of Docker to use Metal. An NVIDIA GPU would need `CUDA.jl` in the image and the NVIDIA Container Toolkit on the host, which has
+not been set up or tested. See [Rollouts on a GPU](../README.md#rollouts-on-a-gpu).
+
 ## Results log
 
 The [`benchmark-results`](https://github.com/sisl/MPOPIS/tree/benchmark-results) branch has the results over time, with the
