@@ -15,7 +15,8 @@ function get_policy(
     ais_its,
     λ_ais,
     ce_elite_threshold, ce_Σ_est,
-    cma_σ, cma_elite_threshold,
+    cma_σ, cma_elite_threshold;
+    backend=nothing,
 )
     if policy_type == :mppi
         pol = MPPI_Policy(
@@ -27,6 +28,7 @@ function get_policy(
             U₀=U₀,
             cov_mat=cov_mat,
             log=pol_log,
+            backend=backend,
             rng=MersenneTwister(),
         )
     elseif policy_type == :gmppi
@@ -39,6 +41,7 @@ function get_policy(
             U₀=U₀,
             cov_mat=cov_mat,
             log=pol_log,
+            backend=backend,
             rng=MersenneTwister(),
         )
     elseif policy_type == :imppi
@@ -52,6 +55,7 @@ function get_policy(
             cov_mat=cov_mat,
             opt_its=ais_its,
             log=pol_log,
+            backend=backend,
             rng=MersenneTwister(),
         )
     elseif policy_type == :cemppi
@@ -67,6 +71,7 @@ function get_policy(
             ce_elite_threshold=ce_elite_threshold,
             Σ_est=ce_Σ_est,
             log=pol_log,
+            backend=backend,
             rng=MersenneTwister(),
         )
     elseif policy_type == :cmamppi
@@ -82,6 +87,7 @@ function get_policy(
             σ=cma_σ,
             elite_perc_threshold=cma_elite_threshold,
             log=pol_log,
+            backend=backend,
             rng=MersenneTwister(),
         )
     elseif policy_type == :μΣaismppi
@@ -95,6 +101,7 @@ function get_policy(
             opt_its=ais_its,
             λ_ais=λ_ais,
             log=pol_log,
+            backend=backend,
             rng=MersenneTwister(),
         )
     elseif policy_type == :μaismppi
@@ -108,6 +115,7 @@ function get_policy(
             opt_its=ais_its,
             λ_ais=λ_ais,
             log=pol_log,
+            backend=backend,
             rng=MersenneTwister(),
         )
     elseif policy_type == :pmcmppi
@@ -121,6 +129,7 @@ function get_policy(
             opt_its=ais_its,
             λ_ais=λ_ais,
             log=pol_log,
+            backend=backend,
             rng=MersenneTwister(),
         )
     else

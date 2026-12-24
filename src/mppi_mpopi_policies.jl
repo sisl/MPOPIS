@@ -5,7 +5,7 @@ mutable struct MPPI_Logger
     traj_weights::Vector{Float64}
 end
 
-struct MPPI_Policy_Params{M<:AbstractWeightMethod}
+struct MPPI_Policy_Params{M<:AbstractWeightMethod,R}
     num_samples::Int
     horizon::Int
     λ::Float64
@@ -16,6 +16,7 @@ struct MPPI_Policy_Params{M<:AbstractWeightMethod}
     cs::Int
     weight_method::M
     log::Bool
+    rollouts::R # DeviceRollouts, or `nothing` to step copies of the environment on the CPU threads
 end
 
 """
@@ -32,6 +33,10 @@ kwargs:
     - elite_threshold::Float64 = 0.8,
     - rng::AbstractRNG = Random.GLOBAL_RNG,
     - log::Bool = false,
+    - backend = nothing,           # KernelAbstractions backend for the rollouts, such as MetalBackend() or CUDABackend()
+                                   # `nothing` uses the CPU threads. See "Rollouts on a GPU" in the README
+    - precision::Type = Float32,   # Type of the numbers on the backend
+With a backend, the model comes from the `env` given here. Later calls only take the state of their `env`.
 """
 function MPPI_Policy_Params(env::AbstractEnv, type::Symbol;
     num_samples::Int=50,
@@ -43,7 +48,9 @@ function MPPI_Policy_Params(env::AbstractEnv, type::Symbol;
     weight_method::Symbol=:IT,
     elite_threshold::Float64=0.8,
     rng::AbstractRNG=Random.GLOBAL_RNG,
-    log::Bool=false
+    log::Bool=false,
+    backend=nothing,
+    precision::Type{<:AbstractFloat}=Float32
 )
 
     # State space size
@@ -58,9 +65,8 @@ function MPPI_Policy_Params(env::AbstractEnv, type::Symbol;
     as = action_space_size(action_space(env)) # Action space size
     cs = as * horizon                         # Control size (number of actions per sample)
 
-    if length(U₀) == as
-        U₀ = repeat(U₀, horizon)
-    end
+    # `repeat` and `copy` so that the policy never changes the vector of the caller
+    U₀ = length(U₀) == as ? repeat(U₀, horizon) : copy(U₀)
     length(U₀) == cs || error("U₀ must be length of action space or control space")
 
     if type == :mppi
@@ -82,8 +88,8 @@ function MPPI_Policy_Params(env::AbstractEnv, type::Symbol;
 
     if weight_method == :IT
         weight_m = Information_Theoretic(λ)
-    elseif cost_method == :CE
-        n = round(Int, num_samples * (1 - elite_threshold))
+    elseif weight_method == :CE
+        n = clamp(round(Int, num_samples * (1 - elite_threshold)), 1, num_samples)
         weight_m = Cross_Entropy(elite_threshold, n)
     else
         error("No cost method implemented for $weight_method")
@@ -94,11 +100,13 @@ function MPPI_Policy_Params(env::AbstractEnv, type::Symbol;
     log_traj_weights = Vector{Float64}(undef, num_samples)
     mppi_logger = MPPI_Logger(log_traj, log_traj_costs, log_traj_weights)
 
+    rollouts = backend === nothing ? nothing : DeviceRollouts(env, backend, precision, num_samples, horizon, log)
+
     params = MPPI_Policy_Params(
         num_samples, horizon, λ, α, U₀, ss, as, cs,
-        weight_m, log
+        weight_m, log, rollouts
     )
-    return params, U₀, Σ, rng, mppi_logger
+    return params, copy(U₀), Σ, rng, mppi_logger # pol.U changes at each step, params.U₀ must not
 end
 
 #######################################
@@ -193,6 +201,12 @@ function calculate_trajectory_costs(pol::MPPI_Policy, env::AbstractEnv)
     E = rand(pol.rng, P, K, T)
     Σ_inv = Distributions.invcov(P)
 
+    if pol.params.rollouts !== nothing
+        noise = reshape(reduce(hcat, vec(permutedims(E))), as * T, K) # One sample per column
+        control_costs = γ .* (noise' * vec(Σ_inv * reshape(pol.U, as, T)))
+        return rollout_costs!(pol.params.rollouts, env, pol.U .+ noise, pol.logger) .+ control_costs, E
+    end
+
     trajectory_cost = zeros(Float64, K)
     # Threads.@threads for k ∈ 1:K
     for k ∈ 1:K
@@ -264,6 +278,12 @@ function simulate_model(pol::AbstractGMPPI_Policy, env::AbstractEnv,
     K, T = pol.params.num_samples, pol.params.horizon
     as = pol.params.as
     γ = pol.params.λ * (1 - pol.params.α)
+
+    if pol.params.rollouts !== nothing
+        V = pol.U .+ E
+        control_costs = γ .* ((V .- U_orig)' * (Σ_inv * U_orig))
+        return rollout_costs!(pol.params.rollouts, env, V, pol.logger) .+ control_costs
+    end
 
     trajectory_cost = zeros(Float64, K)
     Threads.@threads for k ∈ 1:K

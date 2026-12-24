@@ -85,6 +85,13 @@ function compute_weights(weight_method::Information_Theoretic, costs::Vector{Flo
     return weights ./ η
 end
 
+# The elite samples share the weight equally and the others get none
+function compute_weights(weight_method::Cross_Entropy, costs::Vector{Float64})
+    weights = zeros(Float64, length(costs))
+    weights[partialsortperm(costs, 1:weight_method.num_elite_samples)] .= 1 / weight_method.num_elite_samples
+    return weights
+end
+
 function get_controls_roll_U!(pol::AbstractPathIntegralPolicy, weighted_controls::Vector)
     as = pol.params.as
     # Get control (action set for the first time step)
@@ -93,7 +100,7 @@ function get_controls_roll_U!(pol::AbstractPathIntegralPolicy, weighted_controls
     # Roll the control policy so next interation we start with a mean of pol.U
     if pol.params.horizon > 1
         pol.U[1:(end-as)] = weighted_controls[(as+1):end]
-        pol.U[(end-as):end] = pol.params.U₀[(end-as):end]
+        pol.U[(end-as+1):end] = pol.params.U₀[(end-as+1):end]
     else
         pol.U = weighted_controls
     end
