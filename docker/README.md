@@ -52,6 +52,20 @@ The demo crashed there with the default 3 threads. Car racing fails with "Action
 miscalculates the tire forces (seen with Docker Desktop and Julia 1.9.4). The same code gives correct values on ARM natively
 and under QEMU. For car racing on a Mac, run MPOPIS in a native Julia installation instead.
 
+## Results log
+
+The [`benchmark-results`](https://github.com/sisl/MPOPIS/tree/benchmark-results) branch has the results over time, with the
+commit, software versions and run times. The Docker workflow adds each run on `main` and each full demo started by hand
+(Actions > Docker > Run workflow, with "Run the full demo" checked). Other runs, including those on pull requests, only show
+their results on the run's page.
+
+To keep the results of a local run, including `results.csv`:
+
+```bash
+mkdir -m 777 results
+docker run --rm -v "$PWD/results:/results" -e MPOPIS_OUT=/results mpopis:demo
+```
+
 ## Results
 
 Results reported by the contributor at commit 22b04d0 (CPU only, mean ± 95% CI):

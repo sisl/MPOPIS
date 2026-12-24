@@ -32,13 +32,17 @@ jobs:
   demo:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    outputs:
+      has_results: ${{ steps.summary.outputs.has_results }}
     steps:
       - uses: actions/checkout@v7
       - name: Build image
-        run: docker build -t mpopis:demo .
+        run: |
+          docker build -t mpopis:demo .
+          mkdir -m 777 results # the container runs as a different user
       - name: MountainCar and car racing demo
         if: ${{ !inputs.full_demo }}
-        run: docker run --rm -e RUN_HC=0 mpopis:demo
+        run: docker run --rm -v "$PWD/results:/results" -e MPOPIS_OUT=/results -e RUN_HC=0 mpopis:demo
       - name: HalfCheetah-v4 smoke test
         if: ${{ !inputs.full_demo }}
         run: >
@@ -46,4 +50,55 @@ jobs:
           'using MPOPIS; simulate_envpool_env("HalfCheetah-v4"; frame_skip=5, num_steps=5, num_samples=50, ais_its=2, seed=1)'
       - name: Full demo
         if: ${{ inputs.full_demo }}
-        run: docker run --rm mpopis:demo
+        run: docker run --rm -v "$PWD/results:/results" -e MPOPIS_OUT=/results mpopis:demo
+      - name: Summarize results
+        id: summary
+        if: ${{ !cancelled() && hashFiles('results/results.csv') != '' }} # also when a check failed
+        run: |
+          python3 docker/record_results.py summary results/results.csv >> "$GITHUB_STEP_SUMMARY"
+          echo "has_results=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.summary.outputs.has_results }}
+        with:
+          name: results
+          path: results
+          overwrite: true
+  record:
+    name: Add to the results log
+    needs: demo
+    if: >-
+      !cancelled() && needs.demo.outputs.has_results && github.repository == 'sisl/MPOPIS' &&
+      (github.event_name == 'push' || inputs.full_demo)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: benchmark-results
+          path: log
+      - uses: actions/download-artifact@v8
+        with:
+          name: results
+          path: results
+      - name: Update the benchmark-results branch
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet matplotlib==3.11.2
+          git -C log config user.name "github-actions[bot]"
+          git -C log config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          # Start again from the latest log if another run updated it first
+          for attempt in 1 2 3 4 5; do
+            git -C log fetch --quiet origin benchmark-results
+            git -C log reset --quiet --hard FETCH_HEAD
+            "$RUNNER_TEMP/venv/bin/python" docker/record_results.py record results/results.csv log \
+              --commit "$GITHUB_SHA" --ref "$GITHUB_REF_NAME" --event "$GITHUB_EVENT_NAME" --run "$run_url"
+            git -C log add --all
+            git -C log commit --quiet -m "Add results for ${GITHUB_SHA::7}"
+            git -C log push --quiet origin HEAD:benchmark-results && exit 0
+            sleep $((attempt * 5))
+          done
+          exit 1
