@@ -1,7 +1,7 @@
 name = "MPOPIS"
 uuid = "e8a75bc8-90e1-4072-945a-20230e5738f6"
 authors = ["Dylan Asmar <asmar@stanford.edu>"]
-version = "0.2.1"
+version = "0.3.0"
 
 [deps]
 Adapt = "79e6a3ab-5dfb-504d-930d-738a2a938a0e"

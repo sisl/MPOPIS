@@ -118,7 +118,7 @@ function rollout_model(env::EnvpoolEnv, T::Int, model_controls::Array,
         env(model_controls[:, :, t])
         traj_cost -= reward(env) # Subtracting based on "reward"
         if pol.params.log
-            for k ∈ K
+            for k ∈ 1:K
                 pol.logger.trajectories[k][t, :] = env.state[k, :]
             end
         end
