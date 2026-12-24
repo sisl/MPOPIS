@@ -6,8 +6,9 @@ function (env::MountainCarEnv)(a)
     RLBase.act!(env, a[1])
 end
 
-# Modified MountainCar reward function
-function RLBase.reward(env::MountainCarEnv{A,T}) where {A,T}
+# Modified reward function for the continuous MountainCar. Limiting it to continuous actions adds a method instead of
+# overwriting the one in ReinforcementLearningEnvironments, which Julia 1.10+ does not allow during precompilation.
+function RLBase.reward(env::MountainCarEnv{<:AbstractFloat,<:AbstractFloat})
     rew = 0.0
 
     if env.state[1] >= env.params.goal_pos &&

@@ -5,18 +5,17 @@
 # Run the default demo, which ends with "[demo] RESULT: PASS|FAIL" (options are listed in docker/README.md):
 #   docker run --rm mpopis:demo
 #
-# Julia 1.9: MPOPIS redefines RLBase.reward(::MountainCarEnv) with the same signature as
-# ReinforcementLearningEnvironments. 1.9 only warns; 1.10 refuses to precompile MPOPIS and loads it uncached instead.
-FROM julia:1.9.4-bookworm
+# Julia 1.10 is the long-term support release. Debian trixie has Python 3.13 (EnvPool 1.3.0 needs 3.12 or later).
+FROM julia:1.10.14-trixie
 
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        python3 python3-venv python3-dev ca-certificates \
+        python3 python3-venv python3-dev ca-certificates libegl1 libgl1 libopengl0 \
     && rm -rf /var/lib/apt/lists/*
 
-# Python side (PyCall + EnvPool for the MuJoCo experiments). EnvPool 1.2.6 and later need Python 3.12; bookworm has 3.11.
+# Python side (PyCall + EnvPool for the MuJoCo experiments). EnvPool needs the OpenGL libraries installed above.
 RUN python3 -m venv /opt/venv \
-    && /opt/venv/bin/pip install --no-cache-dir "envpool==1.1.1" "gymnasium==1.4.0"
+    && /opt/venv/bin/pip install --no-cache-dir "envpool==1.3.0" "gymnasium==1.4.0"
 
 ENV PYTHON=/opt/venv/bin/python \
     JULIA_DEPOT_PATH=/opt/julia \
