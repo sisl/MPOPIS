@@ -534,6 +534,7 @@ function CMAMPPI_Policy(env::AbstractEnv;
     m = params.num_samples
     n = params.cs
     m_elite = round(Int, (1.0 - elite_perc_threshold) * m)
+    # Parameters from Table 1 of https://arxiv.org/abs/1604.00772
     ws = log((m + 1) / 2) .- log.(1:m)
     ws[1:m_elite] ./= sum(ws[1:m_elite])
     ws[m_elite+1:end] .= min.(ws[m_elite+1:end], 0) # Positive up to m / 2, but only the elite samples may count positively
@@ -542,9 +543,8 @@ function CMAMPPI_Policy(env::AbstractEnv;
     dσ = 1 + 2max(0, sqrt((μ_eff - 1) / (n + 1)) - 1) + cσ
     cΣ = (4 + μ_eff / n) / (n + 4 + 2μ_eff / n)
     c1 = 2 / ((n + 1.3)^2 + μ_eff)
-    cμ = min(1 - c1, 2 * (μ_eff - 2 + 1 / μ_eff) / ((n + 2)^2 + μ_eff))
-    # Limits of the negative weights from https://arxiv.org/abs/1604.00772 (eqs. 50 to 53). The last one keeps the
-    # covariance positive definite.
+    cμ = min(1 - c1, 2 * (1 / 4 + μ_eff - 2 + 1 / μ_eff) / ((n + 2)^2 + μ_eff))
+    # Limits of the negative weights (eqs. 50 to 53). The last one keeps the covariance positive definite.
     μ_eff_neg = sum(ws[m_elite+1:end])^2 / sum(ws[m_elite+1:end] .^ 2)
     neg_sum = min(1 + c1 / cμ, 1 + 2μ_eff_neg / (μ_eff + 2), (1 - c1 - cμ) / (n * cμ))
     ws[m_elite+1:end] .*= -neg_sum / sum(ws[m_elite+1:end])
@@ -622,7 +622,8 @@ function calculate_trajectory_costs(pol::CMAMPPI_Policy, env::AbstractEnv)
                 temp_sum += w0 * δsᵢ * δsᵢ'
             end
 
-            Σ = (1 - c1 - cμ) * Σ + c1 * (pΣ * pΣ' + (1 - hσ) * cΣ * (2 - cΣ) * Σ) + cμ * temp_sum
+            # Eq. 47. The negative weights remove variance, so the decay is smaller than 1 - c1 - cμ
+            Σ = (1 - c1 - cμ * sum(ws)) * Σ + c1 * (pΣ * pΣ' + (1 - hσ) * cΣ * (2 - cΣ) * Σ) + cμ * temp_sum
             Σ = triu(Σ) + triu(Σ, 1)' # enforce symmetry
         end
     end
