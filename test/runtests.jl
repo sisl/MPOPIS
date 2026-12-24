@@ -1,5 +1,21 @@
 using MPOPIS
 using Test
+using LinearAlgebra
+using Random
+using IntervalSets: ClosedInterval
+
+import MPOPIS: RLBase
+
+# A point that moves by `u` at each step, with a quadratic cost.
+mutable struct PointEnv <: AbstractEnv
+    state::Vector{Float64}
+    weight::Float64
+end
+RLBase.state(env::PointEnv) = env.state
+RLBase.action_space(::PointEnv) = ClosedInterval([-10.0, -10.0], [10.0, 10.0])
+RLBase.reward(env::PointEnv) = -env.weight * ((env.state[1] - 1)^2 + 100 * (env.state[1] + env.state[2])^2)
+(env::PointEnv)(a::Vector{Float64}) = (env.state = env.state + a; env)
+
 
 const POLICIES = (:gmppi, :mppi, :pmcmppi, :μaismppi, :μΣaismppi, :cemppi, :cmamppi)
 
@@ -42,5 +58,45 @@ end
         cartpole() = run_trials(simulate_cartpole; num_trials=10, policy_type=:mppi, num_samples=2, horizon=2, seed=1)
         @test length(unique(cartpole())) > 1
         @test cartpole() == cartpole()
+    end
+
+    @testset "Weights with weight_method=:CE" begin
+        pol = GMPPI_Policy(PointEnv(zeros(2), 1.0); num_samples=10, horizon=3, U₀=zeros(2), cov_mat=ones(2),
+            weight_method=:CE, elite_threshold=0.7, rng=MersenneTwister(1))
+        costs = [5.0, 1, 9, 2, 8, 3, 7, 4, 6, 10]
+        @test MPOPIS.compute_weights(pol.params.weight_method, costs) ≈ (costs .<= 3) ./ 3
+        @test all(isfinite, pol(PointEnv(zeros(2), 1.0)))
+    end
+
+    @testset "Warm start" begin
+        U₀ = collect(1.0:8.0)
+        pol = GMPPI_Policy(PointEnv(zeros(2), 1.0); num_samples=10, horizon=4, U₀=U₀, cov_mat=ones(2))
+        MPOPIS.get_controls_roll_U!(pol, collect(11.0:18.0))
+        @test pol.U == [13, 14, 15, 16, 17, 18, 7, 8]
+        MPOPIS.get_controls_roll_U!(pol, collect(21.0:28.0))
+        @test pol.U == [23, 24, 25, 26, 27, 28, 7, 8]
+        @test U₀ == pol.params.U₀ == 1:8
+    end
+
+    # Without a reward, the cost is only the control cost λ(1-α) U'Σ⁻¹(V-U)
+    @testset "Control cost uses the nominal covariance: $policy" for policy in
+        (GMPPI_Policy, IMPPI_Policy, CEMPPI_Policy, CMAMPPI_Policy, μAISMPPI_Policy, μΣAISMPPI_Policy, PMCMPPI_Policy, NESMPPI_Policy)
+        kw = policy == GMPPI_Policy ? (;) : (; opt_its=4)
+        env = PointEnv(zeros(2), 0.0)
+        pol = policy(env; num_samples=100, horizon=3, λ=2.0, α=0.25, U₀=[0.5, -1.0], cov_mat=[0.5, 2.0], rng=MersenneTwister(1), kw...)
+        U = copy(pol.U)
+        cost, E, _ = MPOPIS.calculate_trajectory_costs(pol, env)
+        @test cost ≈ 2.0 * 0.75 .* (E' * (pol.Σ \ U))
+    end
+
+    # The minimum is in a narrow valley, so the samples only get there if the covariance adapts to its shape
+    @testset "CMA adapts the covariance, seed $seed" for seed in 1:5
+        env = PointEnv(zeros(2), 1.0)
+        pol = CMAMPPI_Policy(env; num_samples=100, horizon=1, λ=0.01, U₀=[-2.0, -2.0], cov_mat=[1.0, 1.0], opt_its=20,
+            rng=MersenneTwister(seed))
+        @test sum(pol.ws[1:pol.m_elite]) ≈ 1
+        @test all(<=(0), pol.ws[pol.m_elite+1:end])
+        cost, _, _ = MPOPIS.calculate_trajectory_costs(pol, env)
+        @test sum(cost) / length(cost) < 1
     end
 end

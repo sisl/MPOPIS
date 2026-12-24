@@ -58,9 +58,8 @@ function MPPI_Policy_Params(env::AbstractEnv, type::Symbol;
     as = action_space_size(action_space(env)) # Action space size
     cs = as * horizon                         # Control size (number of actions per sample)
 
-    if length(U₀) == as
-        U₀ = repeat(U₀, horizon)
-    end
+    # `repeat` and `copy` so that the policy never changes the vector of the caller
+    U₀ = length(U₀) == as ? repeat(U₀, horizon) : copy(U₀)
     length(U₀) == cs || error("U₀ must be length of action space or control space")
 
     if type == :mppi
@@ -82,8 +81,8 @@ function MPPI_Policy_Params(env::AbstractEnv, type::Symbol;
 
     if weight_method == :IT
         weight_m = Information_Theoretic(λ)
-    elseif cost_method == :CE
-        n = round(Int, num_samples * (1 - elite_threshold))
+    elseif weight_method == :CE
+        n = clamp(round(Int, num_samples * (1 - elite_threshold)), 1, num_samples)
         weight_m = Cross_Entropy(elite_threshold, n)
     else
         error("No cost method implemented for $weight_method")
@@ -98,7 +97,7 @@ function MPPI_Policy_Params(env::AbstractEnv, type::Symbol;
         num_samples, horizon, λ, α, U₀, ss, as, cs,
         weight_m, log
     )
-    return params, U₀, Σ, rng, mppi_logger
+    return params, copy(U₀), Σ, rng, mppi_logger # pol.U changes at each step, params.U₀ must not
 end
 
 #######################################
@@ -439,6 +438,8 @@ function calculate_trajectory_costs(pol::CEMPPI_Policy, env::AbstractEnv)
     # Initial covariance of distribution
     U_orig = pol.U
     Σ′ = pol.Σ
+    # The control cost uses the nominal covariance, not the adapted one (Algorithm 1, line 9)
+    Σ_inv = Distributions.invcov(Distributions.MvNormal(pol.Σ))
 
     trajectory_cost = zeros(Float64, K)
     # Optimize sample distribution and get trajectory costs
@@ -446,7 +447,6 @@ function calculate_trajectory_costs(pol::CEMPPI_Policy, env::AbstractEnv)
         # Get samples for which our trajectories will be defined
         P = Distributions.MvNormal(Σ′)
         E = rand(pol.rng, P, K)
-        Σ_inv = Distributions.invcov(P)
 
         # Use the samples to simulate our model to get the costs
         trajectory_cost = simulate_model(pol, env, E, Σ_inv, U_orig)
@@ -515,13 +515,18 @@ function CMAMPPI_Policy(env::AbstractEnv;
     m_elite = round(Int, (1.0 - elite_perc_threshold) * m)
     ws = log((m + 1) / 2) .- log.(1:m)
     ws[1:m_elite] ./= sum(ws[1:m_elite])
+    ws[m_elite+1:end] .= min.(ws[m_elite+1:end], 0) # Positive up to m / 2, but only the elite samples may count positively
     μ_eff = 1 / sum(ws[1:m_elite] .^ 2)
     cσ = (μ_eff + 2) / (n + μ_eff + 5)
     dσ = 1 + 2max(0, sqrt((μ_eff - 1) / (n + 1)) - 1) + cσ
     cΣ = (4 + μ_eff / n) / (n + 4 + 2μ_eff / n)
     c1 = 2 / ((n + 1.3)^2 + μ_eff)
     cμ = min(1 - c1, 2 * (μ_eff - 2 + 1 / μ_eff) / ((n + 2)^2 + μ_eff))
-    ws[m_elite+1:end] .*= -(1 + c1 / cμ) / sum(ws[m_elite+1:end])
+    # Limits of the negative weights from https://arxiv.org/abs/1604.00772 (eqs. 50 to 53). The last one keeps the
+    # covariance positive definite.
+    μ_eff_neg = sum(ws[m_elite+1:end])^2 / sum(ws[m_elite+1:end] .^ 2)
+    neg_sum = min(1 + c1 / cμ, 1 + 2μ_eff_neg / (μ_eff + 2), (1 - c1 - cμ) / (n * cμ))
+    ws[m_elite+1:end] .*= -neg_sum / sum(ws[m_elite+1:end])
     E = n^0.5 * (1 - 1 / (4n) + 1 / (21 * n^2))
 
     pol = CMAMPPI_Policy(params, env, U₀, Σ, opt_its, σ, m_elite,
@@ -541,6 +546,8 @@ function calculate_trajectory_costs(pol::CMAMPPI_Policy, env::AbstractEnv)
     # Initial covariance of distribution
     U_orig = pol.U
     Σ = pol.Σ
+    # The control cost uses the nominal covariance, not the adapted one (Algorithm 1, line 9)
+    Σ_inv = Distributions.invcov(Distributions.MvNormal(pol.Σ))
 
     pσ, pΣ = zeros(pol.params.cs), zeros(pol.params.cs)
     trajectory_cost = zeros(Float64, K)
@@ -552,7 +559,6 @@ function calculate_trajectory_costs(pol::CMAMPPI_Policy, env::AbstractEnv)
         else
             P = Distributions.MvNormal(Σ)
         end
-        Σ_inv = Distributions.invcov(P)
         E = rand(pol.rng, P, K)
 
         # Use the samples to simulate our model to get the costs
@@ -561,7 +567,6 @@ function calculate_trajectory_costs(pol::CMAMPPI_Policy, env::AbstractEnv)
         if n < N
             # Reorder, select elite samples, fit new distribution
             order = sortperm(trajectory_cost)
-            elite_E = E[:, order[1:m_elite]]
 
             elite_traj_cost = trajectory_cost[order[1:m_elite]]
             if maximum(abs.(diff(elite_traj_cost, dims=1))) < 10e-3
@@ -569,10 +574,10 @@ function calculate_trajectory_costs(pol::CMAMPPI_Policy, env::AbstractEnv)
             end
 
             # selection and mean update
-            δs = elite_E / σ
+            δs = E / σ
             δw = zeros(Float64, cs)
             for rᵢ ∈ 1:cs
-                δw[rᵢ] = ws[1:m_elite]' * elite_E[rᵢ, :]
+                δw[rᵢ] = ws[1:m_elite]' * δs[rᵢ, order[1:m_elite]]
             end
             pol.U += σ * δw
 
@@ -585,17 +590,18 @@ function calculate_trajectory_costs(pol::CMAMPPI_Policy, env::AbstractEnv)
             hσ = Int(norm(pσ) / sqrt(1 - (1 - cσ)^(2n)) < (1.4 + 2 / (cs + 1)) * E_cma)
             pΣ = (1 - cΣ) * pΣ + hσ * sqrt(cΣ * (2 - cΣ) * μ_eff) * δw
 
-            temp_sum = 0
+            temp_sum = zeros(Float64, cs, cs)
             for ii in 1:K
+                δsᵢ = δs[:, order[ii]]
                 if ws[ii] ≥ 0
                     w0 = ws[ii]
                 else
-                    w0 = n * ws[ii] / norm(C * δs[order[ii]])^2
+                    w0 = cs * ws[ii] / norm(C * δsᵢ)^2
                 end
-                temp_sum += w0 * δs[order[ii]] * δs[order[ii]]'
+                temp_sum += w0 * δsᵢ * δsᵢ'
             end
 
-            Σ = (1 - c1 - cμ) * Σ + c1 * (pΣ * pΣ' + (1 - hσ) * cΣ * (2 - cΣ) * Σ) .+ cμ * temp_sum
+            Σ = (1 - c1 - cμ) * Σ + c1 * (pΣ * pΣ' + (1 - hσ) * cΣ * (2 - cΣ) * Σ) + cμ * temp_sum
             Σ = triu(Σ) + triu(Σ, 1)' # enforce symmetry
         end
     end
@@ -714,6 +720,8 @@ function calculate_trajectory_costs(pol::μΣAISMPPI_Policy, env::AbstractEnv)
     # Initial covariance of distribution
     U_orig = pol.U
     Σ′ = pol.Σ
+    # The control cost uses the nominal covariance, not the adapted one (Algorithm 1, line 9)
+    Σ_inv = Distributions.invcov(Distributions.MvNormal(pol.Σ))
 
     trajectory_cost = Vector{Float64}(undef, K)
     ws = Vector{Float64}(undef, K)
@@ -722,7 +730,6 @@ function calculate_trajectory_costs(pol::μΣAISMPPI_Policy, env::AbstractEnv)
         # Get samples for which our trajectories will be defined
         P = Distributions.MvNormal(Σ′)
         E = rand(pol.rng, P, K)
-        Σ_inv = Distributions.invcov(P)
 
         # Use the samples to simulate our model to get the costs
         trajectory_cost = simulate_model(pol, env, E, Σ_inv, U_orig)
@@ -787,6 +794,8 @@ function calculate_trajectory_costs(pol::PMCMPPI_Policy, env::AbstractEnv)
     # Initial covariance of distribution
     U_orig = pol.U
     Σ′ = pol.Σ
+    # The control cost uses the nominal covariance, not the adapted one (Algorithm 1, line 9)
+    Σ_inv = Distributions.invcov(Distributions.MvNormal(pol.Σ))
 
     trajectory_cost = Vector{Float64}(undef, K)
     ws = Vector{Float64}(undef, K)
@@ -795,7 +804,6 @@ function calculate_trajectory_costs(pol::PMCMPPI_Policy, env::AbstractEnv)
         # Get samples for which our trajectories will be defined
         P = Distributions.MvNormal(Σ′)
         E = rand(pol.rng, P, K)
-        Σ_inv = Distributions.invcov(P)
 
         # Use the samples to simulate our model to get the costs
         trajectory_cost = simulate_model(pol, env, E, Σ_inv, U_orig)
@@ -857,6 +865,8 @@ function calculate_trajectory_costs(pol::NESMPPI_Policy, env::AbstractEnv)
     # Initial covariance and principal matrix
     U_orig = pol.U
     Σ′ = pol.Σ
+    # The control cost uses the nominal covariance, not the adapted one (Algorithm 1, line 9)
+    Σ_inv = Distributions.invcov(Distributions.MvNormal(pol.Σ))
     A′ = pol.A
 
     trajectory_cost = zeros(Float64, K)
@@ -865,7 +875,6 @@ function calculate_trajectory_costs(pol::NESMPPI_Policy, env::AbstractEnv)
         # Get samples for which our trajectories will be defined
         P = Distributions.MvNormal(Σ′)
         E = rand(pol.rng, P, K)
-        Σ_inv = Distributions.invcov(P)
 
         # Use the samples to simulate our model to get the costs
         trajectory_cost = simulate_model(pol, env, E, Σ_inv, U_orig)
@@ -874,11 +883,12 @@ function calculate_trajectory_costs(pol::NESMPPI_Policy, env::AbstractEnv)
         end
 
         if n < N
+            Σ′_inv = Distributions.invcov(P) # The gradients are those of the sampling distribution
             ∇μlog_p_x = zeros(Float64, size(pol.U))
             ∇Alog_p_x = zeros(Float64, size(pol.Σ))
             for k ∈ 1:K
-                ∇μlog_p_x .+= Σ_inv * E[:, k] .* trajectory_cost[k]
-                ∇Σlog_p_x = 1 / 2 * Σ_inv * E[:, k] * E[:, k]' * Σ_inv - 1 / 2 * Σ_inv
+                ∇μlog_p_x .+= Σ′_inv * E[:, k] .* trajectory_cost[k]
+                ∇Σlog_p_x = 1 / 2 * Σ′_inv * E[:, k] * E[:, k]' * Σ′_inv - 1 / 2 * Σ′_inv
                 ∇Alog_p_x += A′ * (∇Σlog_p_x + ∇Σlog_p_x') * trajectory_cost[k]
             end
             A′ -= pol.step_factor / K .* ∇Alog_p_x ./ K
