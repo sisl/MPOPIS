@@ -2,6 +2,7 @@
 # Runs the authors' own simulate_* example functions with the parameters from the repository wiki and
 # compares the summary lines with the paper (Fig. 2 MountainCar at 40 effective samples, Table II HalfCheetah-v4
 # at 250 effective samples). A car racing lap is also checked, but only for regressions.
+# Writes the results to results.csv in the output directory (see docker/record_results.py).
 # Prints one "[demo] RESULT: PASS|FAIL" line and exits with status 1 on FAIL.
 using MPOPIS
 using Printf
@@ -30,10 +31,48 @@ function run_captured(tag, f, args...; kwargs...)
     flush(stdout)
     row(key) = parse.(Float64, strip.(split(match(Regex("Trials\\s+$key:(.*)"), txt)[1], ':')))
     ave, sd = row("AVE"), row("STD")
-    return (reward=ave[1], steps=ave[2], reward_std=sd[1], steps_std=sd[2], min=row("MIN"), max=row("MAX"))
+    return (reward=ave[1], steps=ave[2], reward_std=sd[1], steps_std=sd[2], min=row("MIN"), max=row("MAX"),
+        seconds=row("MED")[end])  # median, so that compilation in the first trial does not count
 end
 
 ci95(sd, n) = 1.96 * sd / sqrt(n)
+
+# Rows of results.csv, one per environment and policy
+results = NamedTuple[]
+function add_result!(environment, policy, res; samples, ais_its, trials, num_steps, metric, paper=nothing)
+    mean, sd = metric == "steps" ? (res.steps, res.steps_std) : (res.reward, res.reward_std)
+    push!(results, (; environment, policy, samples, ais_its, trials, num_steps, seed=SEED, metric, mean,
+        ci95=round(ci95(sd, trials), digits=2), paper, seconds_per_trial=res.seconds))
+end
+
+function python_version()
+    try
+        return MPOPIS.PyCall.pyimport("platform").python_version()
+    catch
+        return nothing
+    end
+end
+
+function envpool_version()
+    try
+        return MPOPIS.PyCall.pyimport("importlib.metadata").version("envpool")
+    catch  # not installed
+        return nothing
+    end
+end
+
+function write_results(fname, checks_passed)
+    setup = (checks=checks_passed, julia=VERSION, python=python_version(), envpool=envpool_version(), arch=Sys.ARCH,
+        cpu=strip(Sys.cpu_info()[1].model), threads=Threads.nthreads())
+    field(x) = x === nothing || (x isa Real && isnan(x)) ? "" : replace(string(x), r"[,\"\r\n]" => " ")
+    open(fname, "w") do io
+        for (i, result) in enumerate(results)
+            row = merge(result, setup)
+            i == 1 && println(io, join(keys(row), ','))
+            println(io, join(field.(values(row)), ','))
+        end
+    end
+end
 
 checks = Tuple{String,Bool}[]
 println("[demo] output directory: ", OUTDIR)
@@ -52,10 +91,13 @@ const MC_PAPER = [
 println("[demo] MountainCar: MPPI 40 samples, MPOPI variants 20 samples x 2 AIS iterations, $MC_TRIALS trials each")
 mc_steps = Dict{Symbol,Float64}()
 for (policy, name, paper) in MC_PAPER
-    res = run_captured("mc_$policy", simulate_mountaincar; policy_type=policy, num_trials=MC_TRIALS,
-        num_samples=(policy == :mppi ? 40 : 20), ais_its=2, horizon=15, λ=0.1, α=1.0, U₀=[0.0], cov_mat=[1.5],
+    num_samples = policy == :mppi ? 40 : 20
+    res = run_captured("mc_$policy", simulate_mountaincar; policy_type=policy, num_trials=MC_TRIALS, num_steps=200,
+        num_samples=num_samples, ais_its=2, horizon=15, λ=0.1, α=1.0, U₀=[0.0], cov_mat=[1.5],
         λ_ais=0.1, ce_elite_threshold=0.8, ce_Σ_est=:mle, cma_σ=0.5, cma_elite_threshold=0.8, seed=SEED)
     mc_steps[policy] = res.steps
+    add_result!("MountainCar", name, res; samples=num_samples, ais_its=(policy == :mppi ? 1 : 2), trials=MC_TRIALS,
+        num_steps=200, metric="steps", paper)
     @printf("[demo] MountainCar %s mean steps: %.2f ± %.2f (paper %.2f)\n",
         name, res.steps, ci95(res.steps_std, MC_TRIALS), paper)
     push!(checks, ("paper: MC $name mean steps within ±$MC_TOL of $paper", abs(res.steps - paper) <= MC_TOL))
@@ -72,6 +114,7 @@ if RUN_CAR
             num_trials=CAR_TRIALS, num_samples=375, ais_its=4, horizon=50, λ=10.0, α=1.0,
             ce_elite_threshold=0.8, ce_Σ_est=:mle, seed=SEED)
     end
+    add_result!("Car racing", "CE", car; samples=375, ais_its=4, trials=CAR_TRIALS, num_steps=1000, metric="steps")
     # Columns with 1 lap: reward, steps, reward/step, lap 1, mean V, max V, mean β, max β, β viol, T viol, time.
     # The lap column is 0 if the lap was not finished.
     push!(checks, ("regression: car finishes the lap in at most 500 steps", car.min[4] > 0 && car.max[4] <= 500))
@@ -87,6 +130,9 @@ if RUN_HC
         policy_type=:mppi, num_samples=250, hc_common...)
     hc_ce = run_captured("hc_cemppi_50x5", simulate_envpool_env, "HalfCheetah-v4";
         policy_type=:cemppi, num_samples=50, ais_its=5, ce_elite_threshold=0.8, ce_Σ_est=:ss, hc_common...)
+    hc_result = (trials=HC_TRIALS, num_steps=HC_STEPS, metric="reward")
+    add_result!("HalfCheetah-v4", "MPPI", hc_mppi; samples=250, ais_its=1, paper=(HC_STEPS == 250 ? 1554 : nothing), hc_result...)
+    add_result!("HalfCheetah-v4", "CE", hc_ce; samples=50, ais_its=5, paper=(HC_STEPS == 250 ? 2154 : nothing), hc_result...)
     @printf("[demo] HalfCheetah-v4 total reward: MPPI(250)=%.0f ± %.0f (paper 1554 ± 224), CE(50x5)=%.0f ± %.0f (paper 2154 ± 223)\n",
         hc_mppi.reward, ci95(hc_mppi.reward_std, HC_TRIALS), hc_ce.reward, ci95(hc_ce.reward_std, HC_TRIALS))
     if HC_STEPS == 250
@@ -100,5 +146,6 @@ for (name, ok) in checks
     println("[demo] check: ", ok ? "PASS" : "FAIL", "  ", name)
 end
 npass = count(last, checks)
+write_results(joinpath(OUTDIR, "results.csv"), "$npass/$(length(checks))")
 println("[demo] RESULT: ", npass == length(checks) ? "PASS" : "FAIL", " ($npass/$(length(checks)) checks)")
 exit(npass == length(checks) ? 0 : 1)
