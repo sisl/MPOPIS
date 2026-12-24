@@ -25,6 +25,15 @@ MPOPIS.model_step(::PointModel, x, u) = x + u
 MPOPIS.stage_cost(m::PointModel, x) = (m.weight * ((x[1] - 1)^2 + 100 * (x[1] + x[2])^2), zero(m.weight))
 MPOPIS.device_model(env::PointEnv, ::Type{T}) where {T} = PointModel{T}(env.weight)
 
+# The costs do not depend on the direction of the samples, so there is nothing to adapt to
+struct RandomCostEnv <: AbstractEnv
+    state::Vector{Float64}
+end
+RLBase.state(env::RandomCostEnv) = env.state
+RLBase.action_space(::RandomCostEnv) = ClosedInterval(fill(-1e3, 10), fill(1e3, 10))
+RLBase.reward(env::RandomCostEnv) = sin(1e6 * sum(env.state))
+(env::RandomCostEnv)(a::Vector{Float64}) = (env.state .+= a; env)
+
 const POLICIES = (:gmppi, :mppi, :pmcmppi, :μaismppi, :μΣaismppi, :cemppi, :cmamppi)
 
 # Run a simulate_* function and return the (reward, steps) printed for each trial
@@ -95,6 +104,27 @@ end
         U = copy(pol.U)
         cost, E, _ = MPOPIS.calculate_trajectory_costs(pol, env)
         @test cost ≈ 2.0 * 0.75 .* (E' * (pol.Σ \ U))
+    end
+
+    # The minimum is in a narrow valley, so the samples only get there if the covariance adapts to its shape
+    @testset "CMA adapts the covariance, seed $seed" for seed in 1:5
+        env = PointEnv(zeros(2), 1.0)
+        pol = CMAMPPI_Policy(env; num_samples=100, horizon=1, λ=0.01, U₀=[-2.0, -2.0], cov_mat=[1.0, 1.0], opt_its=20,
+            rng=MersenneTwister(seed))
+        @test sum(pol.ws[1:pol.m_elite]) ≈ 1
+        @test all(<=(0), pol.ws[pol.m_elite+1:end])
+        cost, _, _ = MPOPIS.calculate_trajectory_costs(pol, env)
+        @test sum(cost) / length(cost) < 1
+    end
+
+    @testset "CMA keeps the covariance if the costs are random" begin
+        scale = map(1:10) do seed
+            env = RandomCostEnv(zeros(10))
+            pol = CMAMPPI_Policy(env; num_samples=100, horizon=1, U₀=zeros(10), cov_mat=ones(10), opt_its=20, rng=MersenneTwister(seed))
+            _, E, _ = MPOPIS.calculate_trajectory_costs(pol, env)
+            det(MPOPIS.cov(E')) ^ (1 / 10)
+        end
+        @test 0.5 < sum(scale) / length(scale) < 1.5
     end
 
     @testset "Rollouts on a backend, $num_cars car(s)" for num_cars in (1, 2, 3)
