@@ -57,12 +57,6 @@ export GKSwstype=100 PYTHON=""
 julia --project=benchmark -t auto benchmark/car_rollouts.jl cuda
 ```
 
-Then copy the report to your computer before you delete the machine:
-
-```bash
-scp "<user>@<machine>:MPOPIS/benchmark/results/*.md" .
-```
-
 If the script says that CUDA cannot use a GPU, run `julia --project=benchmark -e 'using CUDA; CUDA.versioninfo()'` for the details.
 
 ## Results
